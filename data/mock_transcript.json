@@ -1,0 +1,21 @@
+{
+  "encounter_id": "ENC-001",
+  "language": "vi",
+  "segments": [
+    {
+      "turn_id": "P01",
+      "speaker": "patient",
+      "text": "Tôi bị ho khan khoảng ba ngày và không sốt."
+    },
+    {
+      "turn_id": "D01",
+      "speaker": "doctor",
+      "text": "Nhiệt độ 37,2 độ C. Khám phổi không ran."
+    },
+    {
+      "turn_id": "D02",
+      "speaker": "doctor",
+      "text": "Đánh giá viêm đường hô hấp trên. Theo dõi tại nhà và tái khám nếu khó thở."
+    }
+  ]
+}
