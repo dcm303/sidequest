@@ -1,0 +1,16 @@
+{
+  "encounter_id": "ENC-009",
+  "language": "vi",
+  "segments": [
+    {
+      "turn_id": "P01",
+      "speaker": "patient",
+      "text": "Tôi bị sốt nhẹ và nghẹt mũi."
+    },
+    {
+      "turn_id": "D01",
+      "speaker": "doctor",
+      "text": "Khám họng thấy niêm mạc xung huyết."
+    }
+  ]
+}

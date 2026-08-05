@@ -1,0 +1,16 @@
+{
+  "encounter_id": "ENC-007",
+  "language": "vi",
+  "segments": [
+    {
+      "turn_id": "P01",
+      "speaker": "patient",
+      "text": "Tôi đang uống amlodipine 5 mg một lần mỗi ngày."
+    },
+    {
+      "turn_id": "D01",
+      "speaker": "doctor",
+      "text": "Tiếp tục ghi nhận thuốc đang sử dụng."
+    }
+  ]
+}

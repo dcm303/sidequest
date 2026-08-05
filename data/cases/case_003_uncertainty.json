@@ -1,0 +1,16 @@
+{
+  "encounter_id": "ENC-003",
+  "language": "vi",
+  "segments": [
+    {
+      "turn_id": "P01",
+      "speaker": "patient",
+      "text": "Tôi không chắc mình có dị ứng với amoxicillin hay không."
+    },
+    {
+      "turn_id": "D01",
+      "speaker": "doctor",
+      "text": "Chưa xác định được tiền sử dị ứng thuốc."
+    }
+  ]
+}

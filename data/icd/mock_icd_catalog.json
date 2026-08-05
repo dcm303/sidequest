@@ -1,0 +1,56 @@
+[
+  {
+    "code": "MOCK-J06.9",
+    "title_vi": "Nhiễm trùng đường hô hấp trên cấp, không xác định",
+    "aliases": [
+      "viêm đường hô hấp trên",
+      "nhiễm trùng đường hô hấp trên",
+      "nhiễm khuẩn hô hấp trên",
+      "uri"
+    ],
+    "version": "mock-demo-v1",
+    "is_mock": true
+  },
+  {
+    "code": "MOCK-J02.9",
+    "title_vi": "Viêm họng cấp, không xác định",
+    "aliases": [
+      "viêm họng cấp",
+      "viêm họng",
+      "đau họng do viêm"
+    ],
+    "version": "mock-demo-v1",
+    "is_mock": true
+  },
+  {
+    "code": "MOCK-J20.9",
+    "title_vi": "Viêm phế quản cấp, không xác định",
+    "aliases": [
+      "viêm phế quản cấp",
+      "viêm phế quản"
+    ],
+    "version": "mock-demo-v1",
+    "is_mock": true
+  },
+  {
+    "code": "MOCK-I10",
+    "title_vi": "Tăng huyết áp nguyên phát",
+    "aliases": [
+      "tăng huyết áp",
+      "cao huyết áp",
+      "tăng huyết áp nguyên phát"
+    ],
+    "version": "mock-demo-v1",
+    "is_mock": true
+  },
+  {
+    "code": "MOCK-K30",
+    "title_vi": "Khó tiêu chức năng",
+    "aliases": [
+      "khó tiêu",
+      "rối loạn tiêu hóa chức năng"
+    ],
+    "version": "mock-demo-v1",
+    "is_mock": true
+  }
+]

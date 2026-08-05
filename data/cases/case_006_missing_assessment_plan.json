@@ -1,0 +1,16 @@
+{
+  "encounter_id": "ENC-006",
+  "language": "vi",
+  "segments": [
+    {
+      "turn_id": "P01",
+      "speaker": "patient",
+      "text": "Tôi đau họng hai ngày và hơi khàn tiếng."
+    },
+    {
+      "turn_id": "D01",
+      "speaker": "doctor",
+      "text": "Nhiệt độ 37 độ C. Họng đỏ nhẹ."
+    }
+  ]
+}

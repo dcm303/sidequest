@@ -1,0 +1,21 @@
+{
+  "encounter_id": "ENC-008",
+  "language": "vi",
+  "segments": [
+    {
+      "turn_id": "P01",
+      "speaker": "patient",
+      "text": "Tôi bị đau đầu nhẹ 2 ngày nay."
+    },
+    {
+      "turn_id": "D01",
+      "speaker": "doctor",
+      "text": "Nhiệt độ 36.8, huyết áp 120/80. Đánh giá đau đầu căng thẳng nhẹ."
+    },
+    {
+      "turn_id": "D02",
+      "speaker": "doctor",
+      "text": "Nghỉ ngơi, theo dõi thêm tại nhà."
+    }
+  ]
+}

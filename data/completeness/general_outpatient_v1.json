@@ -1,0 +1,53 @@
+{
+  "template_id": "general_outpatient_v1",
+  "encounter_type": "general_outpatient",
+  "description": "Mock completeness rules for a general outpatient SOAP demo. Not for clinical use.",
+  "rules": [
+    {
+      "field": "chief_complaint",
+      "satisfied_by_categories": [
+        "chief_complaint",
+        "symptom"
+      ],
+      "severity": "blocking",
+      "required_source": "any",
+      "question_hint": "Bổ sung lý do khám hoặc triệu chứng chính của bệnh nhân."
+    },
+    {
+      "field": "assessment",
+      "satisfied_by_categories": [
+        "assessment"
+      ],
+      "severity": "blocking",
+      "required_source": "doctor",
+      "question_hint": "Bổ sung nhận định lâm sàng do bác sĩ xác nhận."
+    },
+    {
+      "field": "plan",
+      "satisfied_by_categories": [
+        "plan"
+      ],
+      "severity": "blocking",
+      "required_source": "doctor",
+      "question_hint": "Bổ sung kế hoạch xử trí, theo dõi hoặc tái khám."
+    },
+    {
+      "field": "allergy",
+      "satisfied_by_categories": [
+        "allergy"
+      ],
+      "severity": "warning",
+      "required_source": "any",
+      "question_hint": "Xác nhận thông tin dị ứng nếu có."
+    },
+    {
+      "field": "medication",
+      "satisfied_by_categories": [
+        "medication"
+      ],
+      "severity": "warning",
+      "required_source": "any",
+      "question_hint": "Xác nhận thuốc đang sử dụng nếu có."
+    }
+  ]
+}

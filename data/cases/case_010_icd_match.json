@@ -1,0 +1,21 @@
+{
+  "encounter_id": "ENC-010",
+  "language": "vi",
+  "segments": [
+    {
+      "turn_id": "P01",
+      "speaker": "patient",
+      "text": "Tôi bị ho khan và rát họng hai ngày nay."
+    },
+    {
+      "turn_id": "D01",
+      "speaker": "doctor",
+      "text": "Nhiệt độ 37.0 độ C. Đánh giá viêm đường hô hấp trên."
+    },
+    {
+      "turn_id": "D02",
+      "speaker": "doctor",
+      "text": "Uống nhiều nước ấm và theo dõi tại nhà."
+    }
+  ]
+}

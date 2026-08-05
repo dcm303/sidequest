@@ -1,0 +1,13 @@
+{
+  "encounter_id": "ENC-006",
+  "answers": [
+    {
+      "field": "assessment",
+      "answer": "Đánh giá viêm họng cấp."
+    },
+    {
+      "field": "plan",
+      "answer": "Theo dõi tại nhà, uống đủ nước và tái khám nếu sốt cao hoặc khó thở."
+    }
+  ]
+}

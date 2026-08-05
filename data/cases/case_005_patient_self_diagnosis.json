@@ -1,0 +1,16 @@
+{
+  "encounter_id": "ENC-005",
+  "language": "vi",
+  "segments": [
+    {
+      "turn_id": "P01",
+      "speaker": "patient",
+      "text": "Tôi nghĩ mình bị viêm phổi vì ho nhiều."
+    },
+    {
+      "turn_id": "D01",
+      "speaker": "doctor",
+      "text": "Hiện chưa đủ thông tin để kết luận chẩn đoán."
+    }
+  ]
+}

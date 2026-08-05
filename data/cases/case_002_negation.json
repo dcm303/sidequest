@@ -1,0 +1,16 @@
+{
+  "encounter_id": "ENC-002",
+  "language": "vi",
+  "segments": [
+    {
+      "turn_id": "P01",
+      "speaker": "patient",
+      "text": "Tôi không đau ngực và không khó thở."
+    },
+    {
+      "turn_id": "D01",
+      "speaker": "doctor",
+      "text": "Mạch 78 lần mỗi phút. Phổi thông khí đều."
+    }
+  ]
+}

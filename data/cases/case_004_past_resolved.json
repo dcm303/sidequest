@@ -1,0 +1,16 @@
+{
+  "encounter_id": "ENC-004",
+  "language": "vi",
+  "segments": [
+    {
+      "turn_id": "P01",
+      "speaker": "patient",
+      "text": "Tuần trước tôi sốt khoảng 38 độ, nhưng từ hôm qua đến nay đã hết sốt."
+    },
+    {
+      "turn_id": "D01",
+      "speaker": "doctor",
+      "text": "Nhiệt độ hiện tại 36,8 độ C."
+    }
+  ]
+}

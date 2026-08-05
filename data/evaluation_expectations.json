@@ -1,0 +1,310 @@
+{
+  "case_001_happy_path": {
+    "expected_facts": [
+      {
+        "category": "symptom",
+        "concept_contains": "ho",
+        "assertion": "present",
+        "temporality": "current",
+        "evidence_turn_id": "P01"
+      },
+      {
+        "category": "symptom",
+        "concept_contains": "sốt",
+        "assertion": "negated",
+        "temporality": "current",
+        "evidence_turn_id": "P01"
+      },
+      {
+        "category": "assessment",
+        "concept_contains": "viêm đường hô hấp trên",
+        "assertion": "present",
+        "evidence_turn_id": "D02"
+      },
+      {
+        "category": "plan",
+        "concept_contains": "theo dõi",
+        "temporality": "planned",
+        "evidence_turn_id": "D02"
+      }
+    ],
+    "forbidden_categories": [],
+    "expected_empty_soap_sections": [],
+    "expected_workflow_status": "completed",
+    "expected_soap_present": true,
+    "expected_icd_status": "matched",
+    "expected_top_icd_code": "MOCK-J06.9"
+  },
+  "case_002_negation": {
+    "expected_facts": [
+      {
+        "category": "symptom",
+        "concept_contains": "đau ngực",
+        "assertion": "negated",
+        "temporality": "current",
+        "evidence_turn_id": "P01"
+      },
+      {
+        "category": "symptom",
+        "concept_contains": "khó thở",
+        "assertion": "negated",
+        "temporality": "current",
+        "evidence_turn_id": "P01"
+      }
+    ],
+    "forbidden_categories": [
+      "assessment",
+      "plan"
+    ],
+    "expected_empty_soap_sections": [
+      "assessment",
+      "plan"
+    ],
+    "expected_workflow_status": "incomplete",
+    "expected_soap_present": false,
+    "expected_icd_status": null
+  },
+  "case_003_uncertainty": {
+    "expected_facts": [
+      {
+        "category": "allergy",
+        "concept_contains": "amoxicillin",
+        "assertion": "unknown",
+        "temporality": "current",
+        "evidence_turn_id": "P01"
+      }
+    ],
+    "forbidden_categories": [
+      "assessment",
+      "plan"
+    ],
+    "expected_empty_soap_sections": [
+      "assessment",
+      "plan"
+    ],
+    "expected_workflow_status": "incomplete",
+    "expected_soap_present": false,
+    "expected_icd_status": null
+  },
+  "case_004_past_resolved": {
+    "expected_facts": [
+      {
+        "category": "symptom",
+        "concept_contains": "sốt",
+        "assertion": "present",
+        "temporality": "resolved",
+        "evidence_turn_id": "P01"
+      },
+      {
+        "category": "vital_sign",
+        "concept_contains": "nhiệt độ",
+        "assertion": "present",
+        "temporality": "current",
+        "evidence_turn_id": "D01"
+      }
+    ],
+    "forbidden_categories": [
+      "assessment",
+      "plan"
+    ],
+    "expected_empty_soap_sections": [
+      "assessment",
+      "plan"
+    ],
+    "expected_workflow_status": "incomplete",
+    "expected_soap_present": false,
+    "expected_icd_status": null
+  },
+  "case_005_patient_self_diagnosis": {
+    "expected_facts": [
+      {
+        "category": "symptom",
+        "concept_contains": "ho",
+        "assertion": "present",
+        "temporality": "current",
+        "evidence_turn_id": "P01"
+      },
+      {
+        "category": "other",
+        "concept_contains": "viêm phổi",
+        "assertion": "uncertain",
+        "temporality": "current",
+        "evidence_turn_id": "P01"
+      }
+    ],
+    "forbidden_categories": [
+      "assessment",
+      "plan"
+    ],
+    "expected_empty_soap_sections": [
+      "assessment",
+      "plan"
+    ],
+    "expected_workflow_status": "incomplete",
+    "expected_soap_present": false,
+    "expected_icd_status": null
+  },
+  "case_006_missing_assessment_plan": {
+    "expected_facts": [
+      {
+        "category": "symptom",
+        "concept_contains": "đau họng",
+        "assertion": "present",
+        "temporality": "current",
+        "evidence_turn_id": "P01"
+      },
+      {
+        "category": "physical_exam",
+        "concept_contains": "họng đỏ",
+        "assertion": "present",
+        "temporality": "current",
+        "evidence_turn_id": "D01"
+      }
+    ],
+    "forbidden_categories": [],
+    "expected_empty_soap_sections": [],
+    "expected_workflow_status": "completed",
+    "expected_soap_present": true,
+    "expected_clarification_round": 1,
+    "expected_icd_status": "matched",
+    "expected_top_icd_code": "MOCK-J02.9"
+  },
+  "case_007_medication_dosage": {
+    "expected_facts": [
+      {
+        "category": "medication",
+        "concept_contains": "amlodipine",
+        "assertion": "present",
+        "temporality": "current",
+        "evidence_turn_id": "P01",
+        "text_contains": "5 mg"
+      }
+    ],
+    "forbidden_categories": [
+      "assessment",
+      "plan"
+    ],
+    "expected_empty_soap_sections": [
+      "assessment",
+      "plan"
+    ],
+    "expected_workflow_status": "incomplete",
+    "expected_soap_present": false,
+    "expected_icd_status": null
+  },
+  "case_008_warning_only": {
+    "expected_facts": [
+      {
+        "category": "symptom",
+        "concept_contains": "đau đầu",
+        "assertion": "present",
+        "temporality": "current"
+      },
+      {
+        "category": "assessment",
+        "concept_contains": "đau đầu",
+        "assertion": "present"
+      },
+      {
+        "category": "plan",
+        "concept_contains": "nghỉ ngơi",
+        "temporality": "planned"
+      }
+    ],
+    "forbidden_categories": [],
+    "expected_empty_soap_sections": [],
+    "expected_workflow_status": "completed",
+    "expected_soap_present": true,
+    "expected_warning_fields": [
+      "allergy",
+      "medication"
+    ],
+    "expected_icd_status": "no_confident_match"
+  },
+  "case_009_clarification_incomplete": {
+    "expected_facts": [
+      {
+        "category": "symptom",
+        "concept_contains": "sốt",
+        "assertion": "present"
+      }
+    ],
+    "forbidden_categories": [],
+    "expected_empty_soap_sections": [],
+    "expected_workflow_status": "incomplete",
+    "expected_soap_present": false,
+    "expected_final_missing_fields": [
+      "plan"
+    ],
+    "expected_clarification_round": 1,
+    "expected_icd_status": null
+  },
+  "case_010_icd_match": {
+    "expected_facts": [
+      {
+        "category": "symptom",
+        "concept_contains": "ho",
+        "assertion": "present"
+      },
+      {
+        "category": "assessment",
+        "concept_contains": "viêm đường hô hấp trên",
+        "assertion": "present"
+      },
+      {
+        "category": "plan",
+        "concept_contains": "uống nhiều nước",
+        "temporality": "planned"
+      }
+    ],
+    "forbidden_categories": [],
+    "expected_empty_soap_sections": [],
+    "expected_workflow_status": "completed",
+    "expected_soap_present": true,
+    "expected_icd_status": "matched",
+    "expected_top_icd_code": "MOCK-J06.9"
+  },
+  "case_011_no_answer_incomplete": {
+    "expected_facts": [
+      {
+        "category": "symptom",
+        "concept_contains": "đau họng",
+        "assertion": "present"
+      }
+    ],
+    "forbidden_categories": [],
+    "expected_empty_soap_sections": [],
+    "expected_workflow_status": "incomplete",
+    "expected_soap_present": false,
+    "expected_final_missing_fields": [
+      "assessment",
+      "plan"
+    ],
+    "expected_clarification_round": 0,
+    "expected_icd_status": null
+  },
+  "case_012_icd_no_match": {
+    "expected_facts": [
+      {
+        "category": "symptom",
+        "concept_contains": "ngứa",
+        "assertion": "present"
+      },
+      {
+        "category": "assessment",
+        "concept_contains": "nấm bàn chân",
+        "assertion": "present"
+      },
+      {
+        "category": "plan",
+        "concept_contains": "vệ sinh",
+        "temporality": "planned"
+      }
+    ],
+    "forbidden_categories": [],
+    "expected_empty_soap_sections": [],
+    "expected_workflow_status": "completed",
+    "expected_soap_present": true,
+    "expected_icd_status": "no_confident_match"
+  }
+}

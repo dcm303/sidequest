@@ -1,0 +1,21 @@
+{
+  "encounter_id": "ENC-012",
+  "language": "vi",
+  "segments": [
+    {
+      "turn_id": "P01",
+      "speaker": "patient",
+      "text": "Tôi bị ngứa và bong tróc da ở kẽ ngón chân."
+    },
+    {
+      "turn_id": "D01",
+      "speaker": "doctor",
+      "text": "Đánh giá nhiễm nấm bàn chân cấp tính."
+    },
+    {
+      "turn_id": "D02",
+      "speaker": "doctor",
+      "text": "Vệ sinh chân sạch sẽ, bôi thuốc chống nấm tại chỗ."
+    }
+  ]
+}

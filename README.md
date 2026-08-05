@@ -1,121 +1,136 @@
-# Clinical Documentation Agent: Minimal Vertical Slice
+# Clinical Documentation Agent: Milestone 3
 
-Dự án này là một ví dụ học thuật tối giản minh họa cách xây dựng pipeline xử lý tài liệu y tế sử dụng LangGraph và Pydantic v2 trong Python.
-Mục tiêu là trích xuất dữ kiện lâm sàng (Clinical Facts) từ đoạn thoại bác sĩ - bệnh nhân và tự động tạo bản nháp ghi chú SOAP (SOAP Note).
+Dự án này minh họa cách nâng cấp Clinical Documentation Agent với kiểm tra độ đầy đủ của hồ sơ bệnh án (Completeness Check), vòng làm rõ câu hỏi giả lập (Mock Doctor Clarification Loop) và gợi ý mã ICD từ catalog giả lập (Mock ICD Retrieval) bằng **LangGraph** và **Pydantic v2**.
 
 ---
 
 ## 1. Project Flow
 
 ```text
-[ mock_transcript.json ]
-          │
-          ▼
-   Node 1: extract_clinical_facts (Gọi LLM + validate turn_ids)
-          │
-          ▼
-   Node 2: generate_soap (Chỉ đọc clinical_facts, gọi LLM + validate fact_ids)
-          │
-          ▼
-   [ outputs/result.json ]
+Transcript JSON
+      ↓
+LLM 1: extract enriched clinical facts (concept, assertion, temporality, evidence)
+      ↓
+Python: validate evidence & doctor source rules
+      ↓
+Python: detect missing fields từ completeness template
+      ↓
+      ├── Không thiếu blocking
+      │       ↓
+      │   LLM 2: generate SOAP note từ clinical facts (chỉ đọc facts)
+      │       ↓
+      │   Python: retrieve mock ICD candidates từ doctor Assessment
+      │       ↓
+      │      END (completed)
+      │
+      └── Có missing field blocking
+              ↓
+          LLM 3: generate clarification questions
+              ↓
+          Có mock doctor answers?
+              ├── Có
+              │    ↓
+              │ Append doctor turns vào transcript
+              │    ↓
+              │ Re-run extraction & completeness check (tối đa 1 vòng)
+              │
+              └── Không / vẫn thiếu sau giới hạn
+                   ↓
+               Finish incomplete (soap = null, icd = null) → END
 ```
 
-1. **Input**: Đọc file JSON transcript thoại giữa bác sĩ và bệnh nhân.
-2. **Node 1 (`extract_clinical_facts`)**: Đọc transcript, gọi LLM trích xuất danh sách các `ClinicalFact` kèm `source_turn_ids`. Sau đó thực hiện grounding validation.
-3. **Node 2 (`generate_soap`)**: Đọc duy nhất `clinical_facts` từ State (không đọc lại transcript), gọi LLM tổng hợp SOAP note kèm theo `fact_ids` tham chiếu. Sau đó thực hiện grounding validation.
-4. **Output**: Lưu kết quả cuối cùng dạng JSON vào `outputs/result.json`.
+---
+
+## 2. Phân biệt các loại Logic & Trách nhiệm
+
+| Thành phần | Loại Logic | Nhiệm vụ |
+|---|---|---|
+| **LLM Nodes** | Generative Reasoning | Trích xuất clinical facts, sinh câu hỏi clarification, tổng hợp SOAP note. |
+| **Python Rules** | Deterministic Validation | kiểm tra grounding quotes, detect missing fields, rẽ nhánh đồ thị (routing), append mock doctor turns, tìm kiếm ICD candidates. |
+| **Doctor Responsibility** | Human Approval | Cung cấp thông tin bổ sung khi thiếu, duyệt SOAP nháp và xác nhận mã ICD gợi ý. |
 
 ---
 
-## 2. Khái niệm LangGraph chính
+## 3. Khái niệm `not mentioned != negated`
 
-- **State (`ClinicalAgentState`)**: Một `TypedDict` đóng vai trò làm bộ nhớ trung tâm đi qua tất cả các nodes. Mỗi node cập nhật một số keys nhất định trong State.
-- **Node**: Các hàm Python thuần xử lý logic nghiệp vụ. Trong project này gồm 2 nodes: `extract_clinical_facts` và `generate_soap`.
-- **Edge**: Xác định luồng chuyển tiếp giữa các nodes (`START` ➔ `extract_clinical_facts` ➔ `generate_soap` ➔ `END`).
-
----
-
-## 3. Vai trò các Files (File Responsibilities)
-
-| File | Vai trò |
-|---|---|
-| `src/clinical_agent/schemas.py` | Định nghĩa Pydantic models & 2 hàm grounding validation Python thuần |
-| `src/clinical_agent/config.py` | Dataclass `Settings` đọc cấu hình từ file `.env` |
-| `src/clinical_agent/llm.py` | Factory function `create_llm()` linh hoạt cho OpenAI / OpenRouter |
-| `src/clinical_agent/prompts.py` | System prompt constants cho Fact Extraction và SOAP Generation |
-| `src/clinical_agent/graph.py` | Định nghĩa `ClinicalAgentState`, 2 nodes và xây dựng LangGraph |
-| `src/clinical_agent/main.py` | Entry point đọc transcript, chạy graph và xuất `result.json` |
-| `tests/test_schemas.py` | 11 unit tests kiểm tra validation logic |
-| `tests/test_graph_with_fake_llm.py` | 3 integration tests kiểm tra luồng LangGraph với Fake LLM |
+- **Trường hợp chưa đề cập (`not mentioned`)**: Transcript không hề nhắc đến thông tin (ví dụ: không hỏi về dị ứng). Completeness detector nhận diện đây là missing field (warning).
+- **Trường hợp phủ định (`negated`)**: Bệnh nhân trả lời *"Tôi không dị ứng với thuốc nào"*. LLM trích xuất `ClinicalFact` có `category="allergy"`, `assertion="negated"`. Việc này thỏa mãn quy tắc thông tin đã được ghi nhận, không bị coi là missing field.
 
 ---
 
-## 4. Setup & Cài đặt
+## 4. Setup & Kiểm thử (Unit Tests)
 
 Sử dụng môi trường Conda `p184-ai1`:
 
 ```powershell
-conda run -n p184-ai1 python -m pip install -r requirements.txt
+# Chạy toàn bộ unit & integration tests (không cần API key)
+conda run -n p184-ai1 python -m pytest tests/ -v
 ```
 
 ---
 
-## 5. Cấu hình OpenAI
+## 5. Chạy đơn lẻ 1 Case (CLI)
 
-Tạo file `.env` từ `.env.example`:
-
-```env
-LLM_PROVIDER=openai
-LLM_MODEL=gpt-4.1-mini
-OPENAI_API_KEY=sk-proj-...
-```
-
----
-
-## 6. Cấu hình OpenRouter
-
-Nêu muốn dùng OpenRouter, cấu hình `.env` như sau:
-
-```env
-LLM_PROVIDER=openrouter
-LLM_MODEL=openai/gpt-4.1-mini
-OPENROUTER_API_KEY=sk-or-v1-...
-OPENROUTER_BASE_URL=https://openrouter.ai/api/v1
-```
-
----
-
-## 7. Cách chạy Demo (Execution)
-
-Vì gói nguồn nằm trong thư mục `src/`, bạn cần đặt biến môi trường `PYTHONPATH` khi chạy:
+Case hoàn chỉnh không cần clarification:
 
 ```powershell
-$env:PYTHONPATH="src"; conda run -n p184-ai1 python -m clinical_agent.main
+$env:PYTHONPATH="src"
+conda run -n p184-ai1 python -m clinical_agent.main `
+  --input data/cases/case_010_icd_match.json `
+  --output outputs/case_010_result.json `
+  --completeness-template data/completeness/general_outpatient_v1.json `
+  --icd-catalog data/icd/mock_icd_catalog.json
+```
+
+Case có vòng mock doctor clarification:
+
+```powershell
+$env:PYTHONPATH="src"
+conda run -n p184-ai1 python -m clinical_agent.main `
+  --input data/cases/case_006_missing_assessment_plan.json `
+  --clarifications data/clarifications/case_006_missing_assessment_plan.json `
+  --output outputs/case_006_result.json `
+  --completeness-template data/completeness/general_outpatient_v1.json `
+  --icd-catalog data/icd/mock_icd_catalog.json `
+  --max-clarification-rounds 1
 ```
 
 ---
 
-## 8. Cấu trúc Output (`outputs/result.json`)
+## 6. Chạy Batch Evaluation (CLI)
 
-File `outputs/result.json` bao gồm 3 phần chính:
-- `transcript`: Dữ liệu thoại đầu vào.
-- `clinical_facts`: Danh sách các dữ kiện lâm sàng trích xuất được (category, text, source_turn_ids).
-- `soap_output`: Báo cáo SOAP (subjective, objective, assessment, plan, disclaimer).
-
----
-
-## 9. Current Limitations
-
-- **Chưa có Audio / STT**: Đầu vào mặc định là file JSON text mock transcript.
-- **Chưa có Human-in-the-Loop (HITL)**: Bác sĩ chưa thể xem và chỉnh sửa bản nháp trước khi phê duyệt.
-- **Chưa có RAG / ICD Coding**: Chưa tích hợp tra cứu mã bệnh ICD-10 hoặc tài liệu y khoa.
-- **Chưa có Repair Loop**: Nếu LLM trả sai schema hoặc grounding validation thất bại, pipeline sẽ báo lỗi chứ chưa tự động retry với LLM.
+```powershell
+$env:PYTHONPATH="src"
+conda run -n p184-ai1 python -m clinical_agent.evaluate `
+  --cases-dir data/cases `
+  --clarifications-dir data/clarifications `
+  --expectations data/evaluation_expectations.json `
+  --completeness-template data/completeness/general_outpatient_v1.json `
+  --icd-catalog data/icd/mock_icd_catalog.json `
+  --outputs-dir outputs/cases `
+  --summary outputs/evaluation_summary.json
+```
 
 ---
 
-## 10. Future Roadmap
+## 7. Mock Data Disclaimer
 
-1. Tích hợp Whisper/STT để chuyển đổi ghi âm trực tiếp thành transcript.
-2. Thêm breakpoint và Human-in-the-Loop cho phép bác sĩ chỉnh sửa SOAP note trước khi xuất bản.
-3. Tích hợp RAG để tự động tra cứu mã ICD-10/ICD-11 và gợi ý phác đồ điều trị.
-4. Bổ sung retry node để tự khôi phục khi validation không hợp lệ.
+> [!IMPORTANT]
+> Dữ liệu transcript, completeness template và mã ICD trong milestone này là dữ liệu giả lập (mock/synthetic) phục vụ cho mục đích học thuật và minh họa kỹ thuật. Mọi mã ICD gợi ý luôn có thuộc tính `requires_doctor_confirmation=true` và tuyệt đối không sử dụng cho quyết định lâm sàng hay thanh toán thực tế.
+
+---
+
+## 8. Current Limitations
+
+- **Mock Clarification**: Dùng tập tin JSON mock chứ chưa hỗ trợ giao diện pause/resume thực sự với người dùng thực.
+- **Giới hạn vòng lặp**: Cố định tối đa 1 vòng clarification để bảo đảm không lặp vô tận.
+- **ICD Search đơn giản**: Dùng matching kết hợp substring và Jaccard/Sequence ratio từ catalog mock nhỏ, chưa có vector embedding hay full ICD database.
+- **Chưa Verify Semantic SOAP**: Chưa có Claim-level verifier kiểm tra từng khẳng định trong SOAP.
+
+---
+
+## 9. Định hướng Milestone 4
+
+Dựa trên kết quả thực tế thu thập từ evaluation:
+- Nếu cần tương tác thực tế với bác sĩ ➔ **Milestone 4: LangGraph Interrupt, Checkpoint & Review UI**.
+- Nếu SOAP vẫn còn tình trạng bịa thông tin ➔ **Milestone 4: Claim-level Verification & Repair Routing**.

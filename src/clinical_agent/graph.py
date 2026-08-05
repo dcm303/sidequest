@@ -1,19 +1,30 @@
-"""LangGraph state, nodes và graph builder."""
+"""LangGraph state, nodes và graph builder (Milestone 3)."""
 
 import json
 from typing import TypedDict
 
-from langgraph.graph import StateGraph, START, END
+from langgraph.graph import END, START, StateGraph
 
+from clinical_agent.completeness import detect_missing_fields
+from clinical_agent.icd import retrieve_icd_suggestions
 from clinical_agent.llm import create_llm
+from clinical_agent.prompts import (
+    CLARIFICATION_SYSTEM,
+    FACT_EXTRACTION_SYSTEM,
+    SOAP_GENERATION_SYSTEM,
+)
 from clinical_agent.schemas import (
+    ClarificationQuestionsOutput,
     ClinicalFactsOutput,
+    CompletenessTemplate,
+    ICDEntry,
+    MockClarificationAnswers,
     SOAPOutput,
     Transcript,
+    TranscriptSegment,
     validate_fact_references,
     validate_soap_references,
 )
-from clinical_agent.prompts import FACT_EXTRACTION_SYSTEM, SOAP_GENERATION_SYSTEM
 
 
 # ---------------------------------------------------------------------------
@@ -21,15 +32,26 @@ from clinical_agent.prompts import FACT_EXTRACTION_SYSTEM, SOAP_GENERATION_SYSTE
 # ---------------------------------------------------------------------------
 
 class ClinicalAgentState(TypedDict):
-    """State được truyền qua các nodes trong LangGraph.
+    """State được truyền qua các nodes trong LangGraph (Milestone 3)."""
 
-    Mỗi node nhận toàn bộ state và trả về dict chứa
-    chỉ các key mà node đó cập nhật.
-    """
+    transcript: dict
+    completeness_template: dict
+    icd_catalog: list[dict]
+    mock_clarification_answers: dict | None
 
-    transcript: dict           # raw dict từ mock_transcript.json
-    clinical_facts: dict | None    # output của extract_clinical_facts
-    soap_output: dict | None       # output của generate_soap
+    clinical_facts: dict | None
+
+    missing_fields: list[dict]
+    has_blocking_missing_fields: bool
+
+    clarification_questions: list[dict]
+    clarification_round: int
+    max_clarification_rounds: int
+
+    soap_output: dict | None
+    icd_suggestions: dict | None
+
+    workflow_status: str
 
 
 # ---------------------------------------------------------------------------
@@ -37,24 +59,16 @@ class ClinicalAgentState(TypedDict):
 # ---------------------------------------------------------------------------
 
 def extract_clinical_facts(state: ClinicalAgentState) -> dict:
-    """Node 1: Trích xuất clinical facts từ transcript.
-
-    Input:  state["transcript"]
-    Output: {"clinical_facts": dict}
-    """
-    # Tái tạo Transcript object để dùng trong validation
+    """Node 1: Trích xuất clinical facts từ transcript."""
     transcript_obj = Transcript(**state["transcript"])
 
-    # Chuẩn bị nội dung transcript dạng text cho LLM
     transcript_text = "\n".join(
         f"[{seg.turn_id}] {seg.speaker.upper()}: {seg.text}"
         for seg in transcript_obj.segments
     )
 
-    # Lấy LLM với structured output
     llm = create_llm().with_structured_output(ClinicalFactsOutput)
 
-    # Gọi LLM
     result: ClinicalFactsOutput = llm.invoke(
         [
             {"role": "system", "content": FACT_EXTRACTION_SYSTEM},
@@ -62,40 +76,186 @@ def extract_clinical_facts(state: ClinicalAgentState) -> dict:
         ]
     )
 
-    # Grounding validation
     validate_fact_references(result, transcript_obj)
 
-    # In để người học quan sát
-    print("\n=== [Node 1] Clinical Facts Extracted ===")
+    print("\n=== [Node 1] Enriched Clinical Facts Extracted ===")
     for fact in result.facts:
-        print(f"  [{fact.fact_id}] ({fact.category}) {fact.text}")
-        print(f"        source: {fact.source_turn_ids}")
+        ev_str = ", ".join(f"{ev.turn_id} -> '{ev.quote}'" for ev in fact.evidence)
+        print(
+            f"  [{fact.fact_id}] {fact.category} | concept={fact.concept} | "
+            f"assertion={fact.assertion} | temporality={fact.temporality}"
+        )
+        print(f"        text: {fact.text}")
+        print(f"        evidence: {ev_str}")
 
-    return {"clinical_facts": result.model_dump()}
+    return {
+        "clinical_facts": result.model_dump(),
+        "workflow_status": "facts_extracted",
+    }
 
 
 # ---------------------------------------------------------------------------
-# Node 2: generate_soap
+# Node 2: detect_missing_fields_node
+# ---------------------------------------------------------------------------
+
+def detect_missing_fields_node(state: ClinicalAgentState) -> dict:
+    """Node 2: Deterministic missing-field detection từ template."""
+    facts_output = ClinicalFactsOutput(**state["clinical_facts"])
+    transcript_obj = Transcript(**state["transcript"])
+    template_obj = CompletenessTemplate(**state["completeness_template"])
+
+    missing_output = detect_missing_fields(
+        facts_output, transcript_obj, template_obj
+    )
+
+    if missing_output.has_blocking_missing_fields:
+        if state["clarification_round"] < state["max_clarification_rounds"]:
+            status = "needs_clarification"
+        else:
+            status = "incomplete"
+    else:
+        status = "ready_for_soap"
+
+    print("\n=== [Node 2] Completeness Check ===")
+    print(f"  Missing fields count : {len(missing_output.missing_fields)}")
+    print(f"  Has blocking missing : {missing_output.has_blocking_missing_fields}")
+    print(f"  Workflow Status      : {status}")
+
+    return {
+        "missing_fields": [m.model_dump() for m in missing_output.missing_fields],
+        "has_blocking_missing_fields": missing_output.has_blocking_missing_fields,
+        "workflow_status": status,
+    }
+
+
+def route_after_missing_detection(state: ClinicalAgentState) -> str:
+    """Router sau missing detection."""
+    if not state["has_blocking_missing_fields"]:
+        return "generate_soap"
+
+    if state["clarification_round"] >= state["max_clarification_rounds"]:
+        return "finish_incomplete"
+
+    return "generate_clarification_questions"
+
+
+# ---------------------------------------------------------------------------
+# Node 3: generate_clarification_questions
+# ---------------------------------------------------------------------------
+
+def generate_clarification_questions(state: ClinicalAgentState) -> dict:
+    """Node 3: Gọi LLM tạo câu hỏi cho blocking missing fields."""
+    blocking_fields = [
+        f for f in state["missing_fields"] if f["severity"] == "blocking"
+    ]
+
+    fields_json = json.dumps(blocking_fields, ensure_ascii=False, indent=2)
+
+    llm = create_llm().with_structured_output(ClarificationQuestionsOutput)
+
+    result: ClarificationQuestionsOutput = llm.invoke(
+        [
+            {"role": "system", "content": CLARIFICATION_SYSTEM},
+            {"role": "user", "content": f"Blocking missing fields:\n{fields_json}"},
+        ]
+    )
+
+    # Validate câu hỏi khớp đúng tập blocking fields
+    ques_fields = {q.field for q in result.questions}
+    block_fields = {f["field"] for f in blocking_fields}
+    if ques_fields != block_fields:
+        raise ValueError(
+            f"Generated clarification questions fields {ques_fields} "
+            f"do not match blocking fields {block_fields}."
+        )
+
+    print("\n=== [Node 3] Clarification Questions Generated ===")
+    for q in result.questions:
+        print(f"  [{q.field}]: {q.question}")
+
+    return {
+        "clarification_questions": [q.model_dump() for q in result.questions],
+        "workflow_status": "clarification_questions_generated",
+    }
+
+
+def route_after_clarification_questions(state: ClinicalAgentState) -> str:
+    """Router sau câu hỏi clarification."""
+    answers = state.get("mock_clarification_answers")
+    if answers and answers.get("answers"):
+        return "apply_mock_clarification"
+    return "finish_incomplete"
+
+
+# ---------------------------------------------------------------------------
+# Node 4: apply_mock_clarification
+# ---------------------------------------------------------------------------
+
+def apply_mock_clarification(state: ClinicalAgentState) -> dict:
+    """Node 4: Append doctor turns từ mock answers vào transcript."""
+    transcript_obj = Transcript(**state["transcript"])
+    answers_obj = MockClarificationAnswers(**state["mock_clarification_answers"])
+
+    blocking_field_names = {
+        f["field"] for f in state["missing_fields"] if f["severity"] == "blocking"
+    }
+
+    existing_turn_ids = {seg.turn_id for seg in transcript_obj.segments}
+    new_segments = list(transcript_obj.segments)
+
+    dcl_idx = 1
+    for ans in answers_obj.answers:
+        if ans.field in blocking_field_names:
+            while f"DCL{dcl_idx:02d}" in existing_turn_ids:
+                dcl_idx += 1
+            turn_id = f"DCL{dcl_idx:02d}"
+            existing_turn_ids.add(turn_id)
+
+            new_segments.append(
+                TranscriptSegment(
+                    turn_id=turn_id,
+                    speaker="doctor",
+                    text=ans.answer,
+                )
+            )
+            dcl_idx += 1
+
+    updated_transcript = Transcript(
+        encounter_id=transcript_obj.encounter_id,
+        language=transcript_obj.language,
+        segments=new_segments,
+    )
+
+    print("\n=== [Node 4] Applied Mock Doctor Clarifications ===")
+    print(f"  Segments count updated: {len(updated_transcript.segments)}")
+
+    return {
+        "transcript": updated_transcript.model_dump(),
+        "mock_clarification_answers": None,
+        "clinical_facts": None,
+        "missing_fields": [],
+        "has_blocking_missing_fields": False,
+        "clarification_round": state["clarification_round"] + 1,
+        "soap_output": None,
+        "icd_suggestions": None,
+        "workflow_status": "clarification_applied",
+    }
+
+
+# ---------------------------------------------------------------------------
+# Node 5: generate_soap
 # ---------------------------------------------------------------------------
 
 def generate_soap(state: ClinicalAgentState) -> dict:
-    """Node 2: Sinh SOAP note từ clinical facts.
-
-    Input:  state["clinical_facts"]   <- KHÔNG đọc transcript
-    Output: {"soap_output": dict}
-    """
-    # Tái tạo ClinicalFactsOutput để validation
+    """Node 5: Sinh SOAP note từ clinical facts (chỉ đọc facts)."""
     facts_output = ClinicalFactsOutput(**state["clinical_facts"])
 
-    # Chuẩn bị facts dạng JSON cho LLM
     facts_json = json.dumps(
         state["clinical_facts"], ensure_ascii=False, indent=2
     )
 
-    # Lấy LLM với structured output
     llm = create_llm().with_structured_output(SOAPOutput)
 
-    # Gọi LLM — chỉ truyền facts, không truyền lại transcript
     result: SOAPOutput = llm.invoke(
         [
             {"role": "system", "content": SOAP_GENERATION_SYSTEM},
@@ -103,37 +263,104 @@ def generate_soap(state: ClinicalAgentState) -> dict:
         ]
     )
 
-    # Grounding validation
     validate_soap_references(result, facts_output)
 
-    # In để người học quan sát
-    print("\n=== [Node 2] SOAP Note Generated ===")
+    print("\n=== [Node 5] SOAP Note Generated ===")
     print(f"  Subjective  : {len(result.subjective)} items")
     print(f"  Objective   : {len(result.objective)} items")
     print(f"  Assessment  : {len(result.assessment)} items")
     print(f"  Plan        : {len(result.plan)} items")
-    print(f"  Disclaimer  : {result.disclaimer}")
 
-    return {"soap_output": result.model_dump()}
+    return {
+        "soap_output": result.model_dump(),
+        "workflow_status": "soap_generated",
+    }
+
+
+# ---------------------------------------------------------------------------
+# Node 6: retrieve_icd_candidates
+# ---------------------------------------------------------------------------
+
+def retrieve_icd_candidates(state: ClinicalAgentState) -> dict:
+    """Node 6: Retrieval deterministic ICD candidates từ doctor Assessment."""
+    facts_output = ClinicalFactsOutput(**state["clinical_facts"])
+    transcript_obj = Transcript(**state["transcript"])
+    catalog = [ICDEntry(**item) for item in state["icd_catalog"]]
+
+    suggestions_output = retrieve_icd_suggestions(
+        facts_output, transcript_obj, catalog
+    )
+
+    print("\n=== [Node 6] ICD Candidates Retrieved ===")
+    print(f"  Status      : {suggestions_output.status}")
+    print(f"  Suggestions : {len(suggestions_output.suggestions)}")
+
+    return {
+        "icd_suggestions": suggestions_output.model_dump(),
+        "workflow_status": "completed",
+    }
+
+
+# ---------------------------------------------------------------------------
+# Node 7: finish_incomplete
+# ---------------------------------------------------------------------------
+
+def finish_incomplete(state: ClinicalAgentState) -> dict:
+    """Node 7: Kết thúc luồng incomplete khi còn thiếu blocking field."""
+    print("\n=== [Node 7] Workflow Finished Incomplete ===")
+    print(f"  Clarification Round : {state['clarification_round']}")
+    print(f"  Blocking missing    : {state['has_blocking_missing_fields']}")
+
+    return {
+        "soap_output": None,
+        "icd_suggestions": None,
+        "workflow_status": "incomplete",
+    }
 
 
 # ---------------------------------------------------------------------------
 # Graph builder
 # ---------------------------------------------------------------------------
 
-def build_graph():  # -> CompiledStateGraph (type omitted để tránh import thừa)
-    """Xây dựng và compile LangGraph.
-
-    Returns:
-        Compiled graph sẵn sàng để invoke.
-    """
+def build_graph():
+    """Xây dựng và compile LangGraph cho Milestone 3."""
     builder = StateGraph(ClinicalAgentState)
 
     builder.add_node("extract_clinical_facts", extract_clinical_facts)
+    builder.add_node("detect_missing_fields", detect_missing_fields_node)
+    builder.add_node(
+        "generate_clarification_questions", generate_clarification_questions
+    )
+    builder.add_node("apply_mock_clarification", apply_mock_clarification)
     builder.add_node("generate_soap", generate_soap)
+    builder.add_node("retrieve_icd_candidates", retrieve_icd_candidates)
+    builder.add_node("finish_incomplete", finish_incomplete)
 
     builder.add_edge(START, "extract_clinical_facts")
-    builder.add_edge("extract_clinical_facts", "generate_soap")
-    builder.add_edge("generate_soap", END)
+    builder.add_edge("extract_clinical_facts", "detect_missing_fields")
+
+    builder.add_conditional_edges(
+        "detect_missing_fields",
+        route_after_missing_detection,
+        {
+            "generate_soap": "generate_soap",
+            "generate_clarification_questions": "generate_clarification_questions",
+            "finish_incomplete": "finish_incomplete",
+        },
+    )
+
+    builder.add_conditional_edges(
+        "generate_clarification_questions",
+        route_after_clarification_questions,
+        {
+            "apply_mock_clarification": "apply_mock_clarification",
+            "finish_incomplete": "finish_incomplete",
+        },
+    )
+
+    builder.add_edge("apply_mock_clarification", "extract_clinical_facts")
+    builder.add_edge("generate_soap", "retrieve_icd_candidates")
+    builder.add_edge("retrieve_icd_candidates", END)
+    builder.add_edge("finish_incomplete", END)
 
     return builder.compile()
