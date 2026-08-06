@@ -196,6 +196,12 @@ def apply_mock_clarification(state: ClinicalAgentState) -> dict:
     transcript_obj = Transcript(**state["transcript"])
     answers_obj = MockClarificationAnswers(**state["mock_clarification_answers"])
 
+    if answers_obj.encounter_id != transcript_obj.encounter_id:
+        raise ValueError(
+            f"Mock clarification encounter_id '{answers_obj.encounter_id}' "
+            f"does not match transcript encounter_id '{transcript_obj.encounter_id}'."
+        )
+
     blocking_field_names = {
         f["field"] for f in state["missing_fields"] if f["severity"] == "blocking"
     }

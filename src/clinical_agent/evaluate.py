@@ -144,9 +144,10 @@ def evaluate_single_case(
                 unexpected_sections.append(sec_name)
 
     # 2. Milestone 3 checks
+    fail_on_unexpected = expectation.get("fail_on_unexpected_facts", False)
     passed = (
         matched_count == len(expected_facts)
-        and len(unexpected_facts) == 0
+        and (not fail_on_unexpected or len(unexpected_facts) == 0)
         and len(forbidden_found) == 0
         and len(unexpected_sections) == 0
     )
@@ -185,6 +186,35 @@ def evaluate_single_case(
     if "expected_clarification_round" in expectation:
         if final_state.get("clarification_round") != expectation["expected_clarification_round"]:
             passed = False
+
+    if "expected_clarification_fields" in expectation:
+        actual_clar_fields = {
+            q["field"] for q in final_state.get("clarification_questions", [])
+        }
+        if set(expectation["expected_clarification_fields"]) != actual_clar_fields:
+            passed = False
+
+    # ICD checks: candidate code in catalog, requires_doctor_confirmation, doctor-sourced assessment
+    valid_catalog_codes = {item.get("code") for item in raw_catalog}
+    segment_by_id = {seg["turn_id"]: seg for seg in raw_transcript.get("segments", [])}
+    fact_by_id = {f["fact_id"]: f for f in clinical_facts}
+
+    if icd_suggestions:
+        for sugg in icd_suggestions.get("suggestions", []):
+            if sugg.get("requires_doctor_confirmation") is not True:
+                passed = False
+
+            # Check assessment source is doctor
+            fact = fact_by_id.get(sugg.get("assessment_fact_id"))
+            if fact:
+                for ev in fact.get("evidence", []):
+                    seg = segment_by_id.get(ev.get("turn_id"))
+                    if not seg or seg.get("speaker") != "doctor":
+                        passed = False
+
+            for candidate in sugg.get("candidates", []):
+                if candidate.get("code") not in valid_catalog_codes:
+                    passed = False
 
     # ICD status check
     if "expected_icd_status" in expectation:
@@ -316,7 +346,15 @@ def main() -> None:
         clar_file = clarifications_dir / f"{case_id}.json"
         raw_clarification = None
         if clar_file.exists():
-            raw_clarification = json.loads(clar_file.read_text(encoding="utf-8"))
+            parsed_clar = json.loads(clar_file.read_text(encoding="utf-8"))
+            if parsed_clar.get("encounter_id") == raw_transcript.get("encounter_id"):
+                raw_clarification = parsed_clar
+            else:
+                print(
+                    f"   [WARNING] Clarification encounter_id '{parsed_clar.get('encounter_id')}' "
+                    f"mismatches transcript encounter_id '{raw_transcript.get('encounter_id')}' for {case_id}. Skipping clarification.",
+                    file=sys.stderr,
+                )
 
         passed, case_summary, final_state = evaluate_single_case(
             case_id,

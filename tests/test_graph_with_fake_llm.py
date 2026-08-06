@@ -371,3 +371,48 @@ def test_icd_node_does_not_call_llm(monkeypatch):
     # create_llm chỉ được gọi 2 lần (extraction + SOAP), ICD node dùng python purely
     assert len(fake_llm.call_log) == 2
     assert final_state["icd_suggestions"]["status"] == "matched"
+
+
+def test_clarification_encounter_id_mismatch_raises(monkeypatch):
+    facts_before = ClinicalFactsOutput(
+        facts=[
+            ClinicalFact(
+                fact_id="F01",
+                category="symptom",
+                concept="ho",
+                text="ho khan ba ngày",
+                assertion="present",
+                temporality="current",
+                evidence=[FactEvidence(turn_id="P01", quote="ho khan ba ngày")],
+            )
+        ]
+    )
+    questions = ClarificationQuestionsOutput(
+        questions=[
+            ClarificationQuestion(field="assessment", question="Chẩn đoán?"),
+            ClarificationQuestion(field="plan", question="Kế hoạch?"),
+        ]
+    )
+
+    mismatched_answers = {
+        "encounter_id": "WRONG-ENC-ID",
+        "answers": [
+            {"field": "assessment", "answer": "Đánh giá viêm đường hô hấp trên."},
+            {"field": "plan", "answer": "Theo dõi tại nhà."},
+        ],
+    }
+
+    fake_llm = _QueuedFakeLLM({
+        ClinicalFactsOutput: [facts_before],
+        ClarificationQuestionsOutput: [questions],
+    })
+
+    import clinical_agent.graph as graph_module
+    monkeypatch.setattr(graph_module, "create_llm", lambda: fake_llm)
+
+    graph = graph_module.build_graph()
+    initial = _make_initial_state(clarifications=mismatched_answers)
+
+    with pytest.raises(ValueError, match="encounter_id .* does not match"):
+        graph.invoke(initial)
+
