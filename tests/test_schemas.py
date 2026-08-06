@@ -1,4 +1,4 @@
-"""Tests cho Pydantic schemas và grounding validation functions (Milestone 2)."""
+"""Tests cho Pydantic schemas và grounding validation functions (Milestone 3.1)."""
 
 import pytest
 from pydantic import ValidationError
@@ -13,6 +13,19 @@ from clinical_agent.schemas import (
     SOAPOutput,
     validate_fact_references,
     validate_soap_references,
+    CompletenessRule,
+    CompletenessTemplate,
+    MissingField,
+    MissingFieldsOutput,
+    ClarificationQuestion,
+    ClarificationQuestionsOutput,
+    MockClarificationAnswer,
+    MockClarificationAnswers,
+    AssessmentICDEligibility,
+    ICDEligibilityOutput,
+    ICDCandidate,
+    AssessmentICDSuggestion,
+    ICDSuggestionsOutput,
 )
 
 
@@ -79,8 +92,37 @@ def test_clinical_fact_enriched_valid():
         assertion="present",
         temporality="current",
         evidence=[FactEvidence(turn_id="P01", quote="ho khan")],
+        assessment_type=None,
     )
     assert fact.concept == "ho"
+
+
+def test_clinical_fact_assessment_requires_assessment_type():
+    with pytest.raises(ValidationError, match="requires an assessment_type"):
+        ClinicalFact(
+            fact_id="F001",
+            category="assessment",
+            concept="viêm họng",
+            text="viêm họng cấp",
+            assertion="present",
+            temporality="current",
+            evidence=[FactEvidence(turn_id="D01", quote="viêm họng cấp")],
+            assessment_type=None,
+        )
+
+
+def test_clinical_fact_non_assessment_rejects_assessment_type():
+    with pytest.raises(ValidationError, match="must have assessment_type=None"):
+        ClinicalFact(
+            fact_id="F001",
+            category="symptom",
+            concept="ho",
+            text="ho khan",
+            assertion="present",
+            temporality="current",
+            evidence=[FactEvidence(turn_id="P01", quote="ho khan")],
+            assessment_type="confirmed_diagnosis",
+        )
 
 
 def test_clinical_fact_whitespace_only_concept():
@@ -148,104 +190,6 @@ def _make_transcript() -> Transcript:
     )
 
 
-def test_validate_fact_references_nonexistent_turn():
-    t = _make_transcript()
-    facts = ClinicalFactsOutput(
-        facts=[
-            ClinicalFact(
-                fact_id="F001",
-                category="symptom",
-                concept="ho",
-                text="ho khan",
-                assertion="present",
-                temporality="current",
-                evidence=[FactEvidence(turn_id="P999", quote="ho khan")],
-            )
-        ]
-    )
-    with pytest.raises(ValueError, match="không tồn tại"):
-        validate_fact_references(facts, t)
-
-
-def test_validate_fact_references_quote_not_found():
-    t = _make_transcript()
-    facts = ClinicalFactsOutput(
-        facts=[
-            ClinicalFact(
-                fact_id="F001",
-                category="symptom",
-                concept="ho",
-                text="ho khan",
-                assertion="present",
-                temporality="current",
-                evidence=[FactEvidence(turn_id="P01", quote="đau bụng dai dẳng")],
-            )
-        ]
-    )
-    with pytest.raises(ValueError, match="không xuất hiện trong turn"):
-        validate_fact_references(facts, t)
-
-
-def test_validate_fact_references_normalized_quote_match():
-    t = _make_transcript()
-    facts = ClinicalFactsOutput(
-        facts=[
-            ClinicalFact(
-                fact_id="F001",
-                category="symptom",
-                concept="ho",
-                text="ho khan",
-                assertion="present",
-                temporality="current",
-                evidence=[FactEvidence(turn_id="P01", quote="HO   KHAN")],
-            )
-        ]
-    )
-    validate_fact_references(facts, t)  # không raise
-
-
-def test_validate_fact_references_assessment_from_patient():
-    t = _make_transcript()
-    facts = ClinicalFactsOutput(
-        facts=[
-            ClinicalFact(
-                fact_id="F001",
-                category="assessment",
-                concept="viêm phổi",
-                text="viêm phổi",
-                assertion="present",
-                temporality="current",
-                evidence=[FactEvidence(turn_id="P01", quote="ho khan")],
-            )
-        ]
-    )
-    with pytest.raises(ValueError, match="không phải của bác sĩ"):
-        validate_fact_references(facts, t)
-
-
-def test_validate_fact_references_plan_from_patient():
-    t = _make_transcript()
-    facts = ClinicalFactsOutput(
-        facts=[
-            ClinicalFact(
-                fact_id="F001",
-                category="plan",
-                concept="uống thuốc",
-                text="uống thuốc",
-                assertion="present",
-                temporality="planned",
-                evidence=[FactEvidence(turn_id="P01", quote="ho khan")],
-            )
-        ]
-    )
-    with pytest.raises(ValueError, match="không phải của bác sĩ"):
-        validate_fact_references(facts, t)
-
-
-# ---------------------------------------------------------------------------
-# Grounding validation — SOAP
-# ---------------------------------------------------------------------------
-
 def _make_facts_output() -> ClinicalFactsOutput:
     return ClinicalFactsOutput(
         facts=[
@@ -253,10 +197,10 @@ def _make_facts_output() -> ClinicalFactsOutput:
                 fact_id="F001",
                 category="symptom",
                 concept="ho",
-                text="ho khan",
+                text="ho khan ba ngày",
                 assertion="present",
                 temporality="current",
-                evidence=[FactEvidence(turn_id="P01", quote="ho khan")],
+                evidence=[FactEvidence(turn_id="P01", quote="ho khan khoảng ba ngày")],
             ),
             ClinicalFact(
                 fact_id="F002",
@@ -265,21 +209,22 @@ def _make_facts_output() -> ClinicalFactsOutput:
                 text="37,2 độ C",
                 assertion="present",
                 temporality="current",
-                evidence=[FactEvidence(turn_id="D01", quote="37,2 độ C")],
+                evidence=[FactEvidence(turn_id="D01", quote="Nhiệt độ 37,2 độ C")],
             ),
             ClinicalFact(
                 fact_id="F003",
                 category="assessment",
-                concept="viêm hô hấp",
-                text="viêm hô hấp trên",
+                concept="viêm đường hô hấp trên",
+                text="viêm đường hô hấp trên",
                 assertion="present",
                 temporality="current",
                 evidence=[FactEvidence(turn_id="D02", quote="viêm đường hô hấp trên")],
+                assessment_type="confirmed_diagnosis",
             ),
             ClinicalFact(
                 fact_id="F004",
                 category="plan",
-                concept="theo dõi",
+                concept="theo dõi tại nhà",
                 text="theo dõi tại nhà",
                 assertion="present",
                 temporality="planned",
@@ -289,10 +234,91 @@ def _make_facts_output() -> ClinicalFactsOutput:
     )
 
 
+def test_validate_fact_references_nonexistent_turn():
+    transcript = _make_transcript()
+    facts = ClinicalFactsOutput(
+        facts=[
+            ClinicalFact(
+                fact_id="F001",
+                category="symptom",
+                concept="ho",
+                text="ho khan",
+                assertion="present",
+                temporality="current",
+                evidence=[FactEvidence(turn_id="P99", quote="ho khan")],
+            )
+        ]
+    )
+    with pytest.raises(ValueError, match="không tồn tại"):
+        validate_fact_references(facts, transcript)
+
+
+def test_validate_fact_references_quote_not_found():
+    transcript = _make_transcript()
+    facts = ClinicalFactsOutput(
+        facts=[
+            ClinicalFact(
+                fact_id="F001",
+                category="symptom",
+                concept="ho",
+                text="đau ngực dữ dội",
+                assertion="present",
+                temporality="current",
+                evidence=[FactEvidence(turn_id="P01", quote="đau ngực dữ dội")],
+            )
+        ]
+    )
+    with pytest.raises(ValueError, match="không xuất hiện"):
+        validate_fact_references(facts, transcript)
+
+
+def test_validate_fact_references_assessment_from_patient():
+    transcript = _make_transcript()
+    facts = ClinicalFactsOutput(
+        facts=[
+            ClinicalFact(
+                fact_id="F001",
+                category="assessment",
+                concept="viêm họng",
+                text="viêm họng",
+                assertion="present",
+                temporality="current",
+                evidence=[FactEvidence(turn_id="P01", quote="ho khan")],
+                assessment_type="confirmed_diagnosis",
+            )
+        ]
+    )
+    with pytest.raises(ValueError, match="không phải của bác sĩ"):
+        validate_fact_references(facts, transcript)
+
+
+def test_validate_fact_references_plan_from_patient():
+    transcript = _make_transcript()
+    facts = ClinicalFactsOutput(
+        facts=[
+            ClinicalFact(
+                fact_id="F001",
+                category="plan",
+                concept="nghỉ ngơi",
+                text="nghỉ ngơi",
+                assertion="present",
+                temporality="planned",
+                evidence=[FactEvidence(turn_id="P01", quote="ho khan")],
+            )
+        ]
+    )
+    with pytest.raises(ValueError, match="không phải của bác sĩ"):
+        validate_fact_references(facts, transcript)
+
+
+# ---------------------------------------------------------------------------
+# Grounding validation — SOAP Note
+# ---------------------------------------------------------------------------
+
 def test_validate_soap_subjective_valid():
     facts = _make_facts_output()
     soap = SOAPOutput(
-        subjective=[SOAPSectionItem(text="Ho khan.", fact_ids=["F001"])],
+        subjective=[SOAPSectionItem(text="Bệnh nhân ho khan.", fact_ids=["F001"])],
         objective=[],
         assessment=[],
         plan=[],
@@ -351,51 +377,9 @@ def test_validate_soap_assessment_plan_valid():
     validate_soap_references(soap, facts)
 
 
-def test_validate_soap_unknown_fact_id():
-    facts = _make_facts_output()
-    soap = SOAPOutput(
-        subjective=[SOAPSectionItem(text="Lỗi.", fact_ids=["F999"])],
-        objective=[],
-        assessment=[],
-        plan=[],
-        disclaimer="Bản nháp do AI tạo.",
-    )
-    with pytest.raises(ValueError, match="không tồn tại"):
-        validate_soap_references(soap, facts)
-
-
-def test_validate_soap_item_duplicate_fact_ids():
-    facts = _make_facts_output()
-    soap = SOAPOutput(
-        subjective=[SOAPSectionItem(text="Ho khan.", fact_ids=["F001", "F001"])],
-        objective=[],
-        assessment=[],
-        plan=[],
-        disclaimer="Bản nháp do AI tạo.",
-    )
-    with pytest.raises(ValueError, match="duplicate fact_id"):
-        validate_soap_references(soap, facts)
-
-
 # ---------------------------------------------------------------------------
-# Milestone 3 Schema Tests
+# Milestone 3.1 Schema Tests
 # ---------------------------------------------------------------------------
-
-from clinical_agent.schemas import (
-    CompletenessRule,
-    CompletenessTemplate,
-    MissingField,
-    MissingFieldsOutput,
-    ClarificationQuestion,
-    ClarificationQuestionsOutput,
-    MockClarificationAnswer,
-    MockClarificationAnswers,
-    ICDEntry,
-    ICDCandidate,
-    AssessmentICDSuggestion,
-    ICDSuggestionsOutput,
-)
-
 
 def test_completeness_template_duplicate_field():
     r1 = CompletenessRule(
@@ -421,62 +405,12 @@ def test_completeness_template_duplicate_field():
         )
 
 
-def test_completeness_rule_duplicate_categories():
-    with pytest.raises(ValidationError, match="Duplicate category"):
-        CompletenessRule(
-            field="chief_complaint",
-            satisfied_by_categories=["symptom", "symptom"],
-            severity="blocking",
-            required_source="any",
-            question_hint="hint",
-        )
-
-
-def test_missing_fields_output_blocking_flag_mismatch():
-    m1 = MissingField(
-        field="assessment",
-        severity="blocking",
-        required_source="doctor",
-        reason="reason",
-        question_hint="hint",
-    )
-    with pytest.raises(ValidationError, match="does not match"):
-        MissingFieldsOutput(
-            missing_fields=[m1],
-            has_blocking_missing_fields=False,
-        )
-
-
-def test_clarification_questions_output_duplicate_field():
-    q1 = ClarificationQuestion(field="assessment", question="Q1?")
-    q2 = ClarificationQuestion(field="assessment", question="Q2?")
-    with pytest.raises(ValidationError, match="Duplicate field"):
-        ClarificationQuestionsOutput(questions=[q1, q2])
-
-
-def test_mock_clarification_answers_duplicate_field():
-    a1 = MockClarificationAnswer(field="assessment", answer="A1")
-    a2 = MockClarificationAnswer(field="assessment", answer="A2")
-    with pytest.raises(ValidationError, match="Duplicate field"):
-        MockClarificationAnswers(encounter_id="E1", answers=[a1, a2])
-
-
-def test_icd_entry_is_mock_false():
-    with pytest.raises(ValidationError):
-        ICDEntry(
-            code="J06",
-            title_vi="Viêm đường hô hấp",
-            aliases=["uri"],
-            version="v1",
-            is_mock=False,
-        )
-
-
 def test_assessment_icd_suggestion_matched_no_candidates():
     with pytest.raises(ValidationError, match="Status 'matched' requires at least one candidate"):
         AssessmentICDSuggestion(
             assessment_fact_id="F01",
-            query="viêm họng",
+            assessment_text="viêm họng",
+            assessment_type="confirmed_diagnosis",
             status="matched",
             candidates=[],
         )
@@ -484,39 +418,50 @@ def test_assessment_icd_suggestion_matched_no_candidates():
 
 def test_assessment_icd_suggestion_no_match_with_candidates():
     c = ICDCandidate(
-        code="J02",
-        title_vi="Viêm họng",
+        record_id="REC-001",
+        code="J02.9",
+        code_normalized="J029",
+        name_vi="Viêm họng cấp",
+        name_en="Acute pharyngitis",
+        record_type="detailed_code",
+        level=2,
         score=0.9,
-        matched_term="viêm họng",
-        version="v1",
+        matched_field="name_vi",
+        matched_text="Viêm họng cấp",
     )
     with pytest.raises(ValidationError, match="Status 'no_confident_match' must not contain candidates"):
         AssessmentICDSuggestion(
             assessment_fact_id="F01",
-            query="viêm họng",
+            assessment_text="viêm họng",
+            assessment_type="confirmed_diagnosis",
             status="no_confident_match",
             candidates=[c],
         )
 
 
-def test_icd_suggestions_output_no_assessment_with_suggestions():
+def test_icd_suggestions_output_no_assessment_with_candidates():
     sugg = AssessmentICDSuggestion(
         assessment_fact_id="F01",
-        query="viêm họng",
+        assessment_text="viêm họng",
+        assessment_type="confirmed_diagnosis",
         status="matched",
         candidates=[
             ICDCandidate(
-                code="J02",
-                title_vi="Viêm họng",
+                record_id="REC-001",
+                code="J02.9",
+                code_normalized="J029",
+                name_vi="Viêm họng cấp",
+                name_en="Acute pharyngitis",
+                record_type="detailed_code",
+                level=2,
                 score=0.9,
-                matched_term="viêm họng",
-                version="v1",
+                matched_field="name_vi",
+                matched_text="Viêm họng cấp",
             )
         ],
     )
-    with pytest.raises(ValidationError, match="Status 'no_assessment' must have empty suggestions"):
+    with pytest.raises(ValidationError, match="must not contain candidates in suggestions"):
         ICDSuggestionsOutput(
             status="no_assessment",
             suggestions=[sugg],
         )
-

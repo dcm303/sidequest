@@ -10,7 +10,6 @@ build/
 outputs/*
 !outputs/.gitkeep
 
-# IDE
-.vscode/
-.idea/
-*.swp
+# Generated ICD Index
+data/icd10/index/
+

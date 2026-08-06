@@ -1,36 +1,45 @@
-# Clinical Documentation Agent: Milestone 3
+# Clinical Documentation Agent: Milestone 3.1
 
-Dự án này minh họa cách nâng cấp Clinical Documentation Agent với kiểm tra độ đầy đủ của hồ sơ bệnh án (Completeness Check), vòng làm rõ câu hỏi giả lập (Mock Doctor Clarification Loop) và gợi ý mã ICD từ catalog giả lập (Mock ICD Retrieval) bằng **LangGraph** và **Pydantic v2**.
+Dự án này minh họa cách nâng cấp Clinical Documentation Agent hỗ trợ định dạng transcript thực tế (`.txt` tiếng Việt), tích hợp bộ danh mục chuẩn ICD-10 Việt Nam (15,843 bản ghi) bằng SQLite FTS5 Full-Text Search, mở rộng phân loại clinical facts (`past_medical_history`, `social_history`, `investigation`, `assessment_type`) và tuân thủ các quy tắc an toàn mã hóa y tế theo **LangGraph** và **Pydantic v2**.
 
 ---
 
-## 1. Project Flow
+## 1. Project Flow (Milestone 3.1 Graph Topology)
 
 ```text
-Transcript JSON
+Transcript (.txt hoặc .json)
       ↓
-LLM 1: extract enriched clinical facts (concept, assertion, temporality, evidence)
+LLM Node 1: extract enriched clinical facts & assessment_type
       ↓
-Python: validate evidence & doctor source rules
+Python: validate grounding quotes & doctor source rules
       ↓
-Python: detect missing fields từ completeness template
+Python: detect missing fields từ completeness template (investigation thỏa mãn plan)
       ↓
-      ├── Không thiếu blocking
+      ├── Không thiếu blocking field
       │       ↓
-      │   LLM 2: generate SOAP note từ clinical facts (chỉ đọc facts)
+      │   LLM Node 5: generate SOAP note từ clinical facts (chỉ đọc facts)
       │       ↓
-      │   Python: retrieve mock ICD candidates từ doctor Assessment
-      │       ↓
-      │      END (completed)
+      │   Python Node 6: assess ICD eligibility (xét confirmed_diagnosis / working_diagnosis)
+      │       ├── Status = "eligible"
+      │       │      ↓
+      │       │   Python Node 7: retrieve ICD-10 candidates via SQLite FTS5 index (lọc safety flags)
+      │       │      ↓
+      │       │   END (completed)
+      │       │
+      │       └── Status = "not_codable" / "no_assessment"
+      │              ↓
+      │           Python Node 8: complete without ICD suggestions
+      │              ↓
+      │           END (completed)
       │
       └── Có missing field blocking
               ↓
-          LLM 3: generate clarification questions
+          LLM Node 3: generate clarification questions
               ↓
           Có mock doctor answers?
               ├── Có
               │    ↓
-              │ Append doctor turns vào transcript
+              │ Append doctor turns (DCL01...) vào transcript
               │    ↓
               │ Re-run extraction & completeness check (tối đa 1 vòng)
               │
@@ -45,92 +54,106 @@ Python: detect missing fields từ completeness template
 
 | Thành phần | Loại Logic | Nhiệm vụ |
 |---|---|---|
-| **LLM Nodes** | Generative Reasoning | Trích xuất clinical facts, sinh câu hỏi clarification, tổng hợp SOAP note. |
-| **Python Rules** | Deterministic Validation | kiểm tra grounding quotes, detect missing fields, rẽ nhánh đồ thị (routing), append mock doctor turns, tìm kiếm ICD candidates. |
-| **Doctor Responsibility** | Human Approval | Cung cấp thông tin bổ sung khi thiếu, duyệt SOAP nháp và xác nhận mã ICD gợi ý. |
+| **LLM Nodes** | Generative Reasoning | Trích xuất clinical facts, gán `assessment_type`, sinh câu hỏi clarification, tổng hợp SOAP note. |
+| **Python Rules** | Deterministic Validation | kiểm tra grounding quotes, detect missing fields, rẽ nhánh đồ thị (routing), tra cứu SQLite FTS5 ICD-10, áp dụng các bộ lọc an toàn mã hóa y tế (`mortality_only`, `not_allowed_as_primary`, `requires_more_specific_code`...). |
+| **Doctor Responsibility** | Human Approval | Cung cấp thông tin bổ sung khi thiếu, duyệt SOAP nháp và xác nhận mã ICD gợi ý (`requires_doctor_confirmation=True`). |
 
 ---
 
-## 3. Khái niệm `not mentioned != negated`
+## 3. Khái niệm `not mentioned != negated` & ICD Eligibility
 
-- **Trường hợp chưa đề cập (`not mentioned`)**: Transcript không hề nhắc đến thông tin (ví dụ: không hỏi về dị ứng). Completeness detector nhận diện đây là missing field (warning).
-- **Trường hợp phủ định (`negated`)**: Bệnh nhân trả lời *"Tôi không dị ứng với thuốc nào"*. LLM trích xuất `ClinicalFact` có `category="allergy"`, `assertion="negated"`. Việc này thỏa mãn quy tắc thông tin đã được ghi nhận, không bị coi là missing field.
+- **Trường hợp chưa đề cập (`not mentioned`)**: Transcript không đề cập thông tin (ví dụ: dị ứng). Completeness detector nhận diện đây là missing field (warning).
+- **Trường hợp phủ định (`negated`)**: Bệnh nhân trả lời *"Tôi không dị ứng với thuốc nào"*. LLM trích xuất `ClinicalFact` có `category="allergy"`, `assertion="negated"`, thỏa mãn quy tắc thông tin đã được ghi nhận.
+- **ICD Eligibility Criteria**:
+  - `confirmed_diagnosis` / `working_diagnosis`: Thỏa mãn điều kiện tra cứu ICD.
+  - `differential` / `undifferentiated`: Không đủ điều kiện cấp mã ICD chính thức (`not_codable`), hệ thống chủ động từ chối tra cứu mã để đảm bảo an toàn lâm sàng.
 
 ---
 
-## 4. Setup & Kiểm thử (Unit Tests)
+## 4. Setup & Kiểm thử Unit Tests
 
 Sử dụng môi trường Conda `p184-ai1`:
 
 ```powershell
-# Chạy toàn bộ unit & integration tests (không cần API key)
-conda run -n p184-ai1 python -m pytest tests/ -v
+$env:PYTHONPATH="src"
+$env:PYTHONIOENCODING="utf-8"
+conda run -n p184-ai1 python -m pytest tests/ -v --basetemp=temp_pytest
 ```
 
 ---
 
-## 5. Chạy đơn lẻ 1 Case (CLI)
+## 5. Các Lệnh CLI (Milestone 3.1)
 
-Case hoàn chỉnh không cần clarification:
+### 5.1 Xây dựng SQLite FTS5 Index cho Catalog ICD-10 Việt Nam (15,843 records)
 
 ```powershell
 $env:PYTHONPATH="src"
-conda run -n p184-ai1 python -m clinical_agent.main `
-  --input data/cases/case_010_icd_match.json `
-  --output outputs/case_010_result.json `
-  --completeness-template data/completeness/general_outpatient_v1.json `
-  --icd-catalog data/icd/mock_icd_catalog.json
+$env:PYTHONIOENCODING="utf-8"
+conda run -n p184-ai1 python -m clinical_agent.icd_index `
+  --source data/icd10/processed/icd10_vi.jsonl `
+  --output data/icd10/index/icd10_fts.db
 ```
 
-Case có vòng mock doctor clarification:
+### 5.2 Validate Bộ Dữ liệu Transcript Thực tế (.txt)
 
 ```powershell
 $env:PYTHONPATH="src"
-conda run -n p184-ai1 python -m clinical_agent.main `
-  --input data/cases/case_006_missing_assessment_plan.json `
-  --clarifications data/clarifications/case_006_missing_assessment_plan.json `
-  --output outputs/case_006_result.json `
-  --completeness-template data/completeness/general_outpatient_v1.json `
-  --icd-catalog data/icd/mock_icd_catalog.json `
-  --max-clarification-rounds 1
+$env:PYTHONIOENCODING="utf-8"
+conda run -n p184-ai1 python -m clinical_agent.validate_dataset `
+  --input-dir data/mock_data/transcripts_txt `
+  --output outputs/dataset_validation.json
 ```
 
----
-
-## 6. Chạy Batch Evaluation (CLI)
+### 5.3 Chạy Pipeline trên 1 Transcript Thực tế (`.txt`)
 
 ```powershell
 $env:PYTHONPATH="src"
+$env:PYTHONIOENCODING="utf-8"
+conda run -n p184-ai1 python -m clinical_agent.main `
+  --input data/mock_data/transcripts_txt/ENC-001.txt `
+  --output outputs/real_data/ENC-001.json `
+  --completeness-template data/completeness/general_outpatient_v1.json `
+  --icd-jsonl data/icd10/processed/icd10_vi.jsonl `
+  --icd-index data/icd10/index/icd10_fts.db
+```
+
+### 5.4 Chạy Pipeline Tương thích Ngược với File Transcript (`.json`)
+
+```powershell
+$env:PYTHONPATH="src"
+$env:PYTHONIOENCODING="utf-8"
+conda run -n p184-ai1 python -m clinical_agent.main `
+  --input data/cases/case_001_happy_path.json `
+  --output outputs/backward_compatibility.json
+```
+
+### 5.5 Chạy Batch Evaluation
+
+```powershell
+$env:PYTHONPATH="src"
+$env:PYTHONIOENCODING="utf-8"
 conda run -n p184-ai1 python -m clinical_agent.evaluate `
   --cases-dir data/cases `
   --clarifications-dir data/clarifications `
   --expectations data/evaluation_expectations.json `
   --completeness-template data/completeness/general_outpatient_v1.json `
-  --icd-catalog data/icd/mock_icd_catalog.json `
+  --icd-jsonl data/icd10/processed/icd10_vi.jsonl `
+  --icd-index data/icd10/index/icd10_fts.db `
   --outputs-dir outputs/cases `
   --summary outputs/evaluation_summary.json
 ```
 
 ---
 
-## 7. Mock Data Disclaimer
+## 6. Regulatory & Safety Disclaimer
 
 > [!IMPORTANT]
-> Dữ liệu transcript, completeness template và mã ICD trong milestone này là dữ liệu giả lập (mock/synthetic) phục vụ cho mục đích học thuật và minh họa kỹ thuật. Mọi mã ICD gợi ý luôn có thuộc tính `requires_doctor_confirmation=true` và tuyệt đối không sử dụng cho quyết định lâm sàng hay thanh toán thực tế.
+> Toàn bộ gợi ý mã ICD-10 được xuất ra với mục đích hỗ trợ tra cứu tham khảo cho bác sĩ. Hệ thống tự động đặt cờ `requires_doctor_confirmation=True` trên từng ứng viên ICD. Tuyệt đối không tự động đẩy mã vào hồ sơ thanh toán Bảo hiểm Y tế (BHYT) mà không qua xác nhận lâm sàng chuyên môn của bác sĩ điều trị.
 
 ---
 
-## 8. Current Limitations
+## 7. Current Limitations & Roadmap
 
-- **Mock Clarification**: Dùng tập tin JSON mock chứ chưa hỗ trợ giao diện pause/resume thực sự với người dùng thực.
-- **Giới hạn vòng lặp**: Cố định tối đa 1 vòng clarification để bảo đảm không lặp vô tận.
-- **ICD Search đơn giản**: Dùng matching kết hợp substring và Jaccard/Sequence ratio từ catalog mock nhỏ, chưa có vector embedding hay full ICD database.
-- **Chưa Verify Semantic SOAP**: Chưa có Claim-level verifier kiểm tra từng khẳng định trong SOAP.
-
----
-
-## 9. Định hướng Milestone 4
-
-Dựa trên kết quả thực tế thu thập từ evaluation:
-- Nếu cần tương tác thực tế với bác sĩ ➔ **Milestone 4: LangGraph Interrupt, Checkpoint & Review UI**.
-- Nếu SOAP vẫn còn tình trạng bịa thông tin ➔ **Milestone 4: Claim-level Verification & Repair Routing**.
+- **Mock Clarification UI**: Dùng tập file JSON phản hồi giả lập thay cho luồng Pause/Resume UI tương tác trực tiếp.
+- **Single-Turn Limitation**: Giới hạn tối đa 1 vòng hỏi làm rõ thông tin bổ sung.
+- **Thử nghiệm trên bộ dữ liệu đa dạng**: Đã kiểm thử thành công trên 24 kịch bản khám ngoại trú mẫu và 15,843 mã ICD-10 tiếng Việt.

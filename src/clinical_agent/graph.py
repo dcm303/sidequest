@@ -1,4 +1,4 @@
-"""LangGraph state, nodes và graph builder (Milestone 3)."""
+"""LangGraph state, nodes và graph builder cho Clinical Agent (Milestone 3.1)."""
 
 import json
 from typing import TypedDict
@@ -6,7 +6,7 @@ from typing import TypedDict
 from langgraph.graph import END, START, StateGraph
 
 from clinical_agent.completeness import detect_missing_fields
-from clinical_agent.icd import retrieve_icd_suggestions
+from clinical_agent.icd import assess_icd_eligibility, retrieve_icd_suggestions
 from clinical_agent.llm import create_llm
 from clinical_agent.prompts import (
     CLARIFICATION_SYSTEM,
@@ -17,7 +17,7 @@ from clinical_agent.schemas import (
     ClarificationQuestionsOutput,
     ClinicalFactsOutput,
     CompletenessTemplate,
-    ICDEntry,
+    ICDEligibilityOutput,
     MockClarificationAnswers,
     SOAPOutput,
     Transcript,
@@ -32,11 +32,11 @@ from clinical_agent.schemas import (
 # ---------------------------------------------------------------------------
 
 class ClinicalAgentState(TypedDict):
-    """State được truyền qua các nodes trong LangGraph (Milestone 3)."""
+    """State được truyền qua các nodes trong LangGraph (Milestone 3.1)."""
 
     transcript: dict
     completeness_template: dict
-    icd_catalog: list[dict]
+    icd_index_path: str
     mock_clarification_answers: dict | None
 
     clinical_facts: dict | None
@@ -49,6 +49,7 @@ class ClinicalAgentState(TypedDict):
     max_clarification_rounds: int
 
     soap_output: dict | None
+    icd_eligibility: dict | None
     icd_suggestions: dict | None
 
     workflow_status: str
@@ -81,9 +82,10 @@ def extract_clinical_facts(state: ClinicalAgentState) -> dict:
     print("\n=== [Node 1] Enriched Clinical Facts Extracted ===")
     for fact in result.facts:
         ev_str = ", ".join(f"{ev.turn_id} -> '{ev.quote}'" for ev in fact.evidence)
+        atype_str = f" | assessment_type={fact.assessment_type}" if fact.assessment_type else ""
         print(
             f"  [{fact.fact_id}] {fact.category} | concept={fact.concept} | "
-            f"assertion={fact.assertion} | temporality={fact.temporality}"
+            f"assertion={fact.assertion} | temporality={fact.temporality}{atype_str}"
         )
         print(f"        text: {fact.text}")
         print(f"        evidence: {ev_str}")
@@ -243,6 +245,7 @@ def apply_mock_clarification(state: ClinicalAgentState) -> dict:
         "has_blocking_missing_fields": False,
         "clarification_round": state["clarification_round"] + 1,
         "soap_output": None,
+        "icd_eligibility": None,
         "icd_suggestions": None,
         "workflow_status": "clarification_applied",
     }
@@ -284,20 +287,54 @@ def generate_soap(state: ClinicalAgentState) -> dict:
 
 
 # ---------------------------------------------------------------------------
-# Node 6: retrieve_icd_candidates
+# Node 6: assess_icd_eligibility_node
+# ---------------------------------------------------------------------------
+
+def assess_icd_eligibility_node(state: ClinicalAgentState) -> dict:
+    """Node 6: Đánh giá xem hồ sơ có đủ điều kiện gán mã ICD không."""
+    facts_output = ClinicalFactsOutput(**state["clinical_facts"])
+    transcript_obj = Transcript(**state["transcript"])
+
+    eligibility = assess_icd_eligibility(facts_output.facts, transcript_obj)
+
+    if eligibility.status == "eligible":
+        status = "icd_search_ready"
+    else:
+        status = "icd_not_codable"
+
+    print("\n=== [Node 6] ICD Eligibility Assessed ===")
+    print(f"  Status      : {eligibility.status}")
+    print(f"  Assessments : {len(eligibility.assessments)}")
+
+    return {
+        "icd_eligibility": eligibility.model_dump(),
+        "workflow_status": status,
+    }
+
+
+def route_after_icd_eligibility(state: ClinicalAgentState) -> str:
+    """Router phân nhánh dựa trên tính đủ điều kiện ICD."""
+    eligibility = state.get("icd_eligibility") or {}
+    if eligibility.get("status") == "eligible":
+        return "retrieve_icd_candidates"
+    return "complete_without_icd"
+
+
+# ---------------------------------------------------------------------------
+# Node 7: retrieve_icd_candidates
 # ---------------------------------------------------------------------------
 
 def retrieve_icd_candidates(state: ClinicalAgentState) -> dict:
-    """Node 6: Retrieval deterministic ICD candidates từ doctor Assessment."""
+    """Node 7: Retrieval deterministic ICD candidates từ SQLite FTS5 index."""
     facts_output = ClinicalFactsOutput(**state["clinical_facts"])
-    transcript_obj = Transcript(**state["transcript"])
-    catalog = [ICDEntry(**item) for item in state["icd_catalog"]]
+    eligibility = ICDEligibilityOutput(**state["icd_eligibility"])
+    index_path = state["icd_index_path"]
 
     suggestions_output = retrieve_icd_suggestions(
-        facts_output, transcript_obj, catalog
+        eligibility, facts_output.facts, index_path
     )
 
-    print("\n=== [Node 6] ICD Candidates Retrieved ===")
+    print("\n=== [Node 7] ICD Candidates Retrieved ===")
     print(f"  Status      : {suggestions_output.status}")
     print(f"  Suggestions : {len(suggestions_output.suggestions)}")
 
@@ -308,17 +345,41 @@ def retrieve_icd_candidates(state: ClinicalAgentState) -> dict:
 
 
 # ---------------------------------------------------------------------------
-# Node 7: finish_incomplete
+# Node 8: complete_without_icd
+# ---------------------------------------------------------------------------
+
+def complete_without_icd(state: ClinicalAgentState) -> dict:
+    """Node 8: Kết thúc thành công nhưng không tạo gợi ý ICD (not_codable / no_assessment)."""
+    facts_output = ClinicalFactsOutput(**state["clinical_facts"])
+    eligibility = ICDEligibilityOutput(**state["icd_eligibility"])
+    index_path = state["icd_index_path"]
+
+    suggestions_output = retrieve_icd_suggestions(
+        eligibility, facts_output.facts, index_path
+    )
+
+    print("\n=== [Node 8] Completed Without ICD Suggestions ===")
+    print(f"  Eligibility Status : {eligibility.status}")
+
+    return {
+        "icd_suggestions": suggestions_output.model_dump(),
+        "workflow_status": "completed",
+    }
+
+
+# ---------------------------------------------------------------------------
+# Node 9: finish_incomplete
 # ---------------------------------------------------------------------------
 
 def finish_incomplete(state: ClinicalAgentState) -> dict:
-    """Node 7: Kết thúc luồng incomplete khi còn thiếu blocking field."""
-    print("\n=== [Node 7] Workflow Finished Incomplete ===")
+    """Node 9: Kết thúc luồng incomplete khi còn thiếu blocking field."""
+    print("\n=== [Node 9] Workflow Finished Incomplete ===")
     print(f"  Clarification Round : {state['clarification_round']}")
     print(f"  Blocking missing    : {state['has_blocking_missing_fields']}")
 
     return {
         "soap_output": None,
+        "icd_eligibility": None,
         "icd_suggestions": None,
         "workflow_status": "incomplete",
     }
@@ -329,7 +390,7 @@ def finish_incomplete(state: ClinicalAgentState) -> dict:
 # ---------------------------------------------------------------------------
 
 def build_graph():
-    """Xây dựng và compile LangGraph cho Milestone 3."""
+    """Xây dựng và compile LangGraph cho Milestone 3.1."""
     builder = StateGraph(ClinicalAgentState)
 
     builder.add_node("extract_clinical_facts", extract_clinical_facts)
@@ -339,7 +400,9 @@ def build_graph():
     )
     builder.add_node("apply_mock_clarification", apply_mock_clarification)
     builder.add_node("generate_soap", generate_soap)
+    builder.add_node("assess_icd_eligibility", assess_icd_eligibility_node)
     builder.add_node("retrieve_icd_candidates", retrieve_icd_candidates)
+    builder.add_node("complete_without_icd", complete_without_icd)
     builder.add_node("finish_incomplete", finish_incomplete)
 
     builder.add_edge(START, "extract_clinical_facts")
@@ -365,8 +428,19 @@ def build_graph():
     )
 
     builder.add_edge("apply_mock_clarification", "extract_clinical_facts")
-    builder.add_edge("generate_soap", "retrieve_icd_candidates")
+    builder.add_edge("generate_soap", "assess_icd_eligibility")
+
+    builder.add_conditional_edges(
+        "assess_icd_eligibility",
+        route_after_icd_eligibility,
+        {
+            "retrieve_icd_candidates": "retrieve_icd_candidates",
+            "complete_without_icd": "complete_without_icd",
+        },
+    )
+
     builder.add_edge("retrieve_icd_candidates", END)
+    builder.add_edge("complete_without_icd", END)
     builder.add_edge("finish_incomplete", END)
 
     return builder.compile()

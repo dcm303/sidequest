@@ -1,4 +1,4 @@
-"""Pydantic schemas và grounding validation cho Clinical Documentation Agent (Milestone 2)."""
+"""Pydantic schemas và grounding validation cho Clinical Documentation Agent (Milestone 3.1)."""
 
 from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field, model_validator
@@ -40,22 +40,35 @@ class FactEvidence(BaseModelWithStrip):
     quote: str = Field(min_length=1)
 
 
+FactCategory = Literal[
+    "chief_complaint",
+    "symptom",
+    "duration",
+    "past_medical_history",
+    "medication",
+    "allergy",
+    "social_history",
+    "vital_sign",
+    "physical_exam",
+    "assessment",
+    "investigation",
+    "plan",
+    "other",
+]
+
+AssessmentType = Literal[
+    "confirmed_diagnosis",
+    "working_diagnosis",
+    "differential",
+    "undifferentiated",
+]
+
+
 class ClinicalFact(BaseModelWithStrip):
     """Một dữ kiện lâm sàng có ngữ nghĩa và bằng chứng nguồn."""
 
     fact_id: str = Field(min_length=1)
-    category: Literal[
-        "chief_complaint",
-        "symptom",
-        "duration",
-        "medication",
-        "allergy",
-        "vital_sign",
-        "physical_exam",
-        "assessment",
-        "plan",
-        "other",
-    ]
+    category: FactCategory
     concept: str = Field(min_length=1)
     text: str = Field(min_length=1)
     assertion: Literal[
@@ -72,6 +85,17 @@ class ClinicalFact(BaseModelWithStrip):
         "unknown",
     ]
     evidence: list[FactEvidence] = Field(min_length=1)
+    assessment_type: AssessmentType | None = None
+
+    @model_validator(mode="after")
+    def validate_assessment_type(self) -> "ClinicalFact":
+        if self.category == "assessment":
+            if self.assessment_type is None:
+                raise ValueError("Fact category 'assessment' requires an assessment_type.")
+        else:
+            if self.assessment_type is not None:
+                raise ValueError("Non-assessment fact category must have assessment_type=None.")
+        return self
 
 
 class ClinicalFactsOutput(BaseModelWithStrip):
@@ -120,7 +144,7 @@ def validate_fact_references(
 
     Raises:
         ValueError: Nếu turn_id không tồn tại, quote không trùng khớp,
-                    hoặc assessment/plan trỏ tới turn của bệnh nhân.
+                    hoặc assessment/investigation/plan trỏ tới turn của bệnh nhân.
     """
     segment_by_id = {seg.turn_id: seg for seg in transcript.segments}
 
@@ -141,7 +165,7 @@ def validate_fact_references(
                     f"không xuất hiện trong turn '{ev.turn_id}' text."
                 )
 
-            if fact.category in ("assessment", "plan") and segment.speaker != "doctor":
+            if fact.category in ("assessment", "investigation", "plan") and segment.speaker != "doctor":
                 raise ValueError(
                     f"Fact '{fact.fact_id}' (category='{fact.category}') "
                     f"trỏ tới turn '{ev.turn_id}' không phải của bác sĩ."
@@ -153,8 +177,10 @@ SECTION_CATEGORIES = {
         "chief_complaint",
         "symptom",
         "duration",
+        "past_medical_history",
         "medication",
         "allergy",
+        "social_history",
         "other",
     },
     "objective": {
@@ -162,7 +188,7 @@ SECTION_CATEGORIES = {
         "physical_exam",
     },
     "assessment": {"assessment"},
-    "plan": {"plan"},
+    "plan": {"investigation", "plan"},
 }
 
 
@@ -209,7 +235,7 @@ def validate_soap_references(
 
 
 # ---------------------------------------------------------------------------
-# Milestone 3 Schemas: Completeness, Clarification & ICD Suggestions
+# Milestone 3.1 Schemas: Completeness, Clarification, ICD Eligibility & ICD Suggestions
 # ---------------------------------------------------------------------------
 
 class CompletenessRule(BaseModelWithStrip):
@@ -225,11 +251,14 @@ class CompletenessRule(BaseModelWithStrip):
             "chief_complaint",
             "symptom",
             "duration",
+            "past_medical_history",
             "medication",
             "allergy",
+            "social_history",
             "vital_sign",
             "physical_exam",
             "assessment",
+            "investigation",
             "plan",
             "other",
         }
@@ -311,36 +340,60 @@ class MockClarificationAnswers(BaseModelWithStrip):
         return self
 
 
-class ICDEntry(BaseModelWithStrip):
-    code: str = Field(min_length=1)
-    title_vi: str = Field(min_length=1)
-    aliases: list[str] = Field(min_length=1)
-    version: str = Field(min_length=1)
-    is_mock: Literal[True] = True
+class AssessmentICDEligibility(BaseModelWithStrip):
+    assessment_fact_id: str = Field(min_length=1)
+    assessment_type: AssessmentType
+    eligible: bool
+    reason: str = Field(min_length=1)
+    warning: str | None = None
+
+
+class ICDEligibilityOutput(BaseModelWithStrip):
+    status: Literal[
+        "eligible",
+        "no_assessment",
+        "not_codable",
+    ]
+    assessments: list[AssessmentICDEligibility] = Field(default_factory=list)
 
 
 class ICDCandidate(BaseModelWithStrip):
+    record_id: str = Field(min_length=1)
     code: str = Field(min_length=1)
-    title_vi: str = Field(min_length=1)
+    code_normalized: str = Field(min_length=1)
+    name_vi: str = Field(min_length=1)
+    name_en: str = Field(default="")
+    record_type: Literal["three_character_group", "detailed_code"]
+    level: int = Field(ge=1)
+    parent_code: str | None = None
+
     score: float = Field(ge=0.0, le=1.0)
-    matched_term: str = Field(min_length=1)
-    version: str = Field(min_length=1)
-    is_mock: Literal[True] = True
+    matched_field: str = Field(min_length=1)
+    matched_text: str | None = None
+
+    coding_warnings: list[str] = Field(default_factory=list)
+    requires_doctor_confirmation: Literal[True] = True
 
 
 class AssessmentICDSuggestion(BaseModelWithStrip):
     assessment_fact_id: str = Field(min_length=1)
-    query: str = Field(min_length=1)
-    status: Literal["matched", "no_confident_match"]
-    candidates: list[ICDCandidate]
-    requires_doctor_confirmation: Literal[True] = True
+    assessment_text: str = Field(min_length=1)
+    assessment_type: str = Field(min_length=1)
+
+    status: Literal[
+        "matched",
+        "no_confident_match",
+        "insufficient_specificity",
+        "not_codable",
+    ]
+    candidates: list[ICDCandidate] = Field(default_factory=list)
 
     @model_validator(mode="after")
     def validate_candidates_and_status(self) -> "AssessmentICDSuggestion":
         if self.status == "matched" and len(self.candidates) == 0:
             raise ValueError("Status 'matched' requires at least one candidate.")
-        if self.status == "no_confident_match" and len(self.candidates) > 0:
-            raise ValueError("Status 'no_confident_match' must not contain candidates.")
+        if self.status in ("no_confident_match", "not_codable") and len(self.candidates) > 0:
+            raise ValueError(f"Status '{self.status}' must not contain candidates.")
         codes = [c.code for c in self.candidates]
         if len(codes) != len(set(codes)):
             raise ValueError("Duplicate ICD candidate codes in suggestion.")
@@ -348,18 +401,27 @@ class AssessmentICDSuggestion(BaseModelWithStrip):
 
 
 ICD_DISCLAIMER = (
-    "Dữ liệu ICD trong milestone này là catalog giả lập phục vụ demo. "
-    "Mọi mã gợi ý phải được bác sĩ kiểm tra và xác nhận; không dùng cho mục đích lâm sàng hoặc thanh toán thực tế."
+    "Danh mục ICD được sử dụng để tìm kiếm ứng viên mã. "
+    "Kết quả chỉ là gợi ý kỹ thuật trong môi trường demo và phải được bác sĩ hoặc nhân viên mã hóa có thẩm quyền kiểm tra trước khi sử dụng."
 )
 
 
 class ICDSuggestionsOutput(BaseModelWithStrip):
-    status: Literal["matched", "no_assessment", "no_confident_match"]
-    suggestions: list[AssessmentICDSuggestion]
+    status: Literal[
+        "matched",
+        "no_assessment",
+        "not_codable",
+        "insufficient_specificity",
+        "no_confident_match",
+    ]
+    suggestions: list[AssessmentICDSuggestion] = Field(default_factory=list)
+    catalog_id: str = Field(default="ICD-10-VI")
+    catalog_record_count: int = Field(default=0)
     disclaimer: str = Field(default=ICD_DISCLAIMER, min_length=1)
 
     @model_validator(mode="after")
     def validate_status_rules(self) -> "ICDSuggestionsOutput":
-        if self.status == "no_assessment" and len(self.suggestions) > 0:
-            raise ValueError("Status 'no_assessment' must have empty suggestions.")
+        if self.status in ("no_assessment", "not_codable") and len(self.suggestions) > 0:
+            if any(s.candidates for s in self.suggestions):
+                raise ValueError(f"Status '{self.status}' must not contain candidates in suggestions.")
         return self

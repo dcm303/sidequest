@@ -25,11 +25,12 @@
     {
       "field": "plan",
       "satisfied_by_categories": [
-        "plan"
+        "plan",
+        "investigation"
       ],
       "severity": "blocking",
       "required_source": "doctor",
-      "question_hint": "Bổ sung kế hoạch xử trí, theo dõi hoặc tái khám."
+      "question_hint": "Bổ sung kế hoạch xử trí, xét nghiệm, theo dõi hoặc tái khám."
     },
     {
       "field": "allergy",

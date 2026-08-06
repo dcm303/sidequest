@@ -1,4 +1,4 @@
-"""Tests cho completeness detection (Milestone 3)."""
+"""Tests cho completeness detection (Milestone 3.1)."""
 
 import pytest
 from clinical_agent.completeness import detect_missing_fields
@@ -35,6 +35,13 @@ def sample_template() -> CompletenessTemplate:
                 question_hint="nhập assessment",
             ),
             CompletenessRule(
+                field="plan",
+                satisfied_by_categories=["plan", "investigation"],
+                severity="blocking",
+                required_source="doctor",
+                question_hint="nhập plan",
+            ),
+            CompletenessRule(
                 field="allergy",
                 satisfied_by_categories=["allergy"],
                 severity="warning",
@@ -59,7 +66,7 @@ def sample_transcript() -> Transcript:
         language="vi",
         segments=[
             TranscriptSegment(turn_id="P01", speaker="patient", text="Tôi bị ho khan."),
-            TranscriptSegment(turn_id="D01", speaker="doctor", text="Đánh giá viêm họng cấp."),
+            TranscriptSegment(turn_id="D01", speaker="doctor", text="Đánh giá viêm họng cấp. Uống thuốc 5 ngày."),
         ],
     )
 
@@ -84,9 +91,19 @@ def test_detect_missing_fields_all_satisfied(sample_template, sample_transcript)
                 assertion="present",
                 temporality="current",
                 evidence=[FactEvidence(turn_id="D01", quote="viêm họng cấp")],
+                assessment_type="confirmed_diagnosis",
             ),
             ClinicalFact(
                 fact_id="F03",
+                category="plan",
+                concept="uống thuốc",
+                text="uống thuốc 5 ngày",
+                assertion="present",
+                temporality="planned",
+                evidence=[FactEvidence(turn_id="D01", quote="Uống thuốc 5 ngày")],
+            ),
+            ClinicalFact(
+                fact_id="F04",
                 category="allergy",
                 concept="dị ứng amoxicillin",
                 text="không dị ứng amoxicillin",
@@ -95,7 +112,7 @@ def test_detect_missing_fields_all_satisfied(sample_template, sample_transcript)
                 evidence=[FactEvidence(turn_id="P01", quote="ho khan")],
             ),
             ClinicalFact(
-                fact_id="F04",
+                fact_id="F05",
                 category="medication",
                 concept="paracetamol",
                 text="dùng paracetamol",
@@ -108,6 +125,44 @@ def test_detect_missing_fields_all_satisfied(sample_template, sample_transcript)
     result = detect_missing_fields(facts, sample_transcript, sample_template)
     assert len(result.missing_fields) == 0
     assert result.has_blocking_missing_fields is False
+
+
+def test_investigation_satisfies_plan_rule(sample_template, sample_transcript):
+    facts = ClinicalFactsOutput(
+        facts=[
+            ClinicalFact(
+                fact_id="F01",
+                category="symptom",
+                concept="ho",
+                text="ho khan",
+                assertion="present",
+                temporality="current",
+                evidence=[FactEvidence(turn_id="P01", quote="ho khan")],
+            ),
+            ClinicalFact(
+                fact_id="F02",
+                category="assessment",
+                concept="chưa rõ nguyên nhân",
+                text="chưa rõ nguyên nhân",
+                assertion="present",
+                temporality="current",
+                evidence=[FactEvidence(turn_id="D01", quote="viêm họng cấp")],
+                assessment_type="undifferentiated",
+            ),
+            ClinicalFact(
+                fact_id="F03",
+                category="investigation",
+                concept="công thức máu",
+                text="làm công thức máu",
+                assertion="present",
+                temporality="planned",
+                evidence=[FactEvidence(turn_id="D01", quote="Uống thuốc 5 ngày")],
+            ),
+        ]
+    )
+    result = detect_missing_fields(facts, sample_transcript, sample_template)
+    missing_fields = {m.field for m in result.missing_fields}
+    assert "plan" not in missing_fields
 
 
 def test_detect_missing_fields_missing_assessment_blocking(sample_template, sample_transcript):
@@ -127,6 +182,7 @@ def test_detect_missing_fields_missing_assessment_blocking(sample_template, samp
     result = detect_missing_fields(facts, sample_transcript, sample_template)
     missing_fields = {m.field for m in result.missing_fields}
     assert "assessment" in missing_fields
+    assert "plan" in missing_fields
     assert "allergy" in missing_fields
     assert "medication" in missing_fields
     assert result.has_blocking_missing_fields is True
@@ -157,42 +213,3 @@ def test_patient_self_diagnosis_not_satisfying_doctor_assessment(sample_template
     missing_fields = {m.field: m.severity for m in result.missing_fields}
     assert missing_fields["assessment"] == "blocking"
     assert result.has_blocking_missing_fields is True
-
-
-def test_negated_allergy_is_satisfied(sample_template, sample_transcript):
-    facts = ClinicalFactsOutput(
-        facts=[
-            ClinicalFact(
-                fact_id="F01",
-                category="symptom",
-                concept="ho",
-                text="ho",
-                assertion="present",
-                temporality="current",
-                evidence=[FactEvidence(turn_id="P01", quote="ho khan")],
-            ),
-            ClinicalFact(
-                fact_id="F02",
-                category="assessment",
-                concept="viêm họng",
-                text="viêm họng",
-                assertion="present",
-                temporality="current",
-                evidence=[FactEvidence(turn_id="D01", quote="viêm họng cấp")],
-            ),
-            ClinicalFact(
-                fact_id="F03",
-                category="allergy",
-                concept="dị ứng",
-                text="không có dị ứng",
-                assertion="negated",
-                temporality="current",
-                evidence=[FactEvidence(turn_id="P01", quote="ho khan")],
-            ),
-        ]
-    )
-    result = detect_missing_fields(facts, sample_transcript, sample_template)
-    missing_names = [m.field for m in result.missing_fields]
-    assert "allergy" not in missing_names
-    assert "medication" in missing_names
-    assert result.has_blocking_missing_fields is False

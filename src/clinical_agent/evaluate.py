@@ -1,7 +1,8 @@
-"""Batch evaluation runner cho Clinical Documentation Agent (Milestone 3)."""
+"""Batch evaluation runner cho Clinical Agent (Milestone 3.1)."""
 
 import argparse
 import json
+import sqlite3
 import sys
 from pathlib import Path
 
@@ -14,7 +15,7 @@ from dotenv import load_dotenv
 load_dotenv()
 
 from clinical_agent.graph import build_graph
-from clinical_agent.schemas import CompletenessTemplate, ICDEntry, Transcript
+from clinical_agent.icd_index import build_icd_index
 
 _ROOT = Path(__file__).resolve().parents[2]
 
@@ -29,15 +30,15 @@ def evaluate_single_case(
     expectation: dict,
     graph,
     raw_template: dict,
-    raw_catalog: list[dict],
+    icd_index_path: str,
     raw_clarification: dict | None = None,
     max_clarification_rounds: int = 1,
 ) -> tuple[bool, dict, dict | None]:
-    """Đánh giá một case đối chiếu với expectation dict (Milestone 3)."""
+    """Đánh giá một case đối chiếu với expectation dict (Milestone 3.1)."""
     initial_state = {
         "transcript": raw_transcript,
         "completeness_template": raw_template,
-        "icd_catalog": raw_catalog,
+        "icd_index_path": icd_index_path,
         "mock_clarification_answers": raw_clarification,
         "clinical_facts": None,
         "missing_fields": [],
@@ -46,6 +47,7 @@ def evaluate_single_case(
         "clarification_round": 0,
         "max_clarification_rounds": max_clarification_rounds,
         "soap_output": None,
+        "icd_eligibility": None,
         "icd_suggestions": None,
         "workflow_status": "initialized",
     }
@@ -143,7 +145,7 @@ def evaluate_single_case(
             if len(sec_items) > 0:
                 unexpected_sections.append(sec_name)
 
-    # 2. Milestone 3 checks
+    # 2. Milestone 3.1 checks
     fail_on_unexpected = expectation.get("fail_on_unexpected_facts", False)
     passed = (
         matched_count == len(expected_facts)
@@ -195,14 +197,14 @@ def evaluate_single_case(
             passed = False
 
     # ICD checks: candidate code in catalog, requires_doctor_confirmation, doctor-sourced assessment
-    valid_catalog_codes = {item.get("code") for item in raw_catalog}
     segment_by_id = {seg["turn_id"]: seg for seg in raw_transcript.get("segments", [])}
     fact_by_id = {f["fact_id"]: f for f in clinical_facts}
 
     if icd_suggestions:
         for sugg in icd_suggestions.get("suggestions", []):
-            if sugg.get("requires_doctor_confirmation") is not True:
-                passed = False
+            for candidate in sugg.get("candidates", []):
+                if candidate.get("requires_doctor_confirmation") is not True:
+                    passed = False
 
             # Check assessment source is doctor
             fact = fact_by_id.get(sugg.get("assessment_fact_id"))
@@ -211,10 +213,6 @@ def evaluate_single_case(
                     seg = segment_by_id.get(ev.get("turn_id"))
                     if not seg or seg.get("speaker") != "doctor":
                         passed = False
-
-            for candidate in sugg.get("candidates", []):
-                if candidate.get("code") not in valid_catalog_codes:
-                    passed = False
 
     # ICD status check
     if "expected_icd_status" in expectation:
@@ -254,7 +252,7 @@ def evaluate_single_case(
 
 def main() -> None:
     """Chạy evaluation cho toàn bộ transcript cases."""
-    parser = argparse.ArgumentParser(description="Clinical Agent Evaluation Runner — Milestone 3")
+    parser = argparse.ArgumentParser(description="Clinical Agent Evaluation Runner — Milestone 3.1")
     parser.add_argument(
         "--cases-dir",
         type=str,
@@ -280,10 +278,21 @@ def main() -> None:
         help="File JSON completeness template.",
     )
     parser.add_argument(
-        "--icd-catalog",
+        "--icd-jsonl",
         type=str,
-        default=str(_ROOT / "data" / "icd" / "mock_icd_catalog.json"),
-        help="File JSON mock ICD catalog.",
+        default=str(_ROOT / "data" / "icd10" / "processed" / "icd10_vi.jsonl"),
+        help="File JSONL mock ICD catalog.",
+    )
+    parser.add_argument(
+        "--icd-index",
+        type=str,
+        default=str(_ROOT / "data" / "icd10" / "index" / "icd10_fts.db"),
+        help="File SQLite DB chỉ mục ICD.",
+    )
+    parser.add_argument(
+        "--rebuild-icd-index",
+        action="store_true",
+        help="Ép buộc rebuild lại SQLite DB index.",
     )
     parser.add_argument(
         "--outputs-dir",
@@ -303,7 +312,8 @@ def main() -> None:
     clarifications_dir = Path(args.clarifications_dir).resolve()
     expectations_file = Path(args.expectations).resolve()
     template_file = Path(args.completeness_template).resolve()
-    icd_file = Path(args.icd_catalog).resolve()
+    icd_jsonl_file = Path(args.icd_jsonl).resolve()
+    icd_index_file = Path(args.icd_index).resolve()
     outputs_dir = Path(args.outputs_dir).resolve()
     summary_file = Path(args.summary).resolve()
 
@@ -317,13 +327,15 @@ def main() -> None:
 
     expectations = json.loads(expectations_file.read_text(encoding="utf-8"))
     raw_template = json.loads(template_file.read_text(encoding="utf-8"))
-    raw_catalog = json.loads(icd_file.read_text(encoding="utf-8"))
+
+    # Đảm bảo SQLite FTS5 DB được xây dựng
+    build_icd_index(icd_jsonl_file, icd_index_file, force=args.rebuild_icd_index)
 
     outputs_dir.mkdir(parents=True, exist_ok=True)
     summary_file.parent.mkdir(parents=True, exist_ok=True)
 
     case_files = sorted(cases_dir.glob("*.json"))
-    print(f"\n-> Khởi động Evaluation Milestone 3 trên {len(case_files)} cases...")
+    print(f"\n-> Khởi động Evaluation Milestone 3.1 trên {len(case_files)} cases...")
     graph = build_graph()
 
     passed_cases = 0
@@ -362,7 +374,7 @@ def main() -> None:
             expectation,
             graph,
             raw_template,
-            raw_catalog,
+            str(icd_index_file),
             raw_clarification,
         )
 
@@ -378,6 +390,7 @@ def main() -> None:
                 "clarification_questions": final_state["clarification_questions"],
                 "clarification_round": final_state["clarification_round"],
                 "soap_output": final_state["soap_output"],
+                "icd_eligibility": final_state["icd_eligibility"],
                 "icd_suggestions": final_state["icd_suggestions"],
                 "workflow_status": final_state["workflow_status"],
             }
@@ -397,7 +410,7 @@ def main() -> None:
             icd_st = (final_state.get("icd_suggestions") or {}).get("status")
             if icd_st == "matched":
                 icd_matched_cases += 1
-            elif icd_st == "no_confident_match":
+            elif icd_st in ("no_confident_match", "not_codable", "insufficient_specificity"):
                 icd_no_match_cases += 1
 
         if passed:

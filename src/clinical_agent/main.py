@@ -1,4 +1,4 @@
-"""Entry point — chạy Clinical Documentation Agent với argparse (Milestone 3)."""
+"""Entry point — chạy Clinical Agent với argparse (Milestone 3.1)."""
 
 import argparse
 import json
@@ -14,26 +14,26 @@ from dotenv import load_dotenv
 load_dotenv()
 
 from clinical_agent.graph import build_graph
+from clinical_agent.icd_index import build_icd_index, get_index_metadata
 from clinical_agent.schemas import (
     CompletenessTemplate,
-    ICDEntry,
     MockClarificationAnswers,
-    Transcript,
 )
+from clinical_agent.transcript_io import load_transcript
 
 _ROOT = Path(__file__).resolve().parents[2]
 
 
 def main() -> None:
-    """Chạy toàn bộ pipeline Milestone 3."""
+    """Chạy toàn bộ pipeline Milestone 3.1."""
     parser = argparse.ArgumentParser(
-        description="Clinical Documentation Agent — Milestone 3 Runner"
+        description="Clinical Documentation Agent — Milestone 3.1 Runner"
     )
     parser.add_argument(
         "--input",
         type=str,
-        default=str(_ROOT / "data" / "cases" / "case_001_happy_path.json"),
-        help="Đường dẫn đến file transcript JSON đầu vào.",
+        default=str(_ROOT / "data" / "mock_data" / "transcripts_txt" / "ENC-001.txt"),
+        help="Đường dẫn đến file transcript (.txt hoặc .json).",
     )
     parser.add_argument(
         "--output",
@@ -48,10 +48,21 @@ def main() -> None:
         help="Đường dẫn file completeness template JSON.",
     )
     parser.add_argument(
-        "--icd-catalog",
+        "--icd-jsonl",
         type=str,
-        default=str(_ROOT / "data" / "icd" / "mock_icd_catalog.json"),
-        help="Đường dẫn file mock ICD catalog JSON.",
+        default=str(_ROOT / "data" / "icd10" / "processed" / "icd10_vi.jsonl"),
+        help="Đường dẫn file catalog ICD-10 JSONL.",
+    )
+    parser.add_argument(
+        "--icd-index",
+        type=str,
+        default=str(_ROOT / "data" / "icd10" / "index" / "icd10_fts.db"),
+        help="Đường dẫn file SQLite DB chỉ mục ICD.",
+    )
+    parser.add_argument(
+        "--rebuild-icd-index",
+        action="store_true",
+        help="Ép buộc rebuild lại SQLite DB index ngay cả khi file DB đã tồn tại.",
     )
     parser.add_argument(
         "--clarifications",
@@ -63,7 +74,7 @@ def main() -> None:
         "--max-clarification-rounds",
         type=int,
         default=1,
-        help="Số vòng clarification tối đa (chỉ chấp nhận 0 hoặc 1 trong Milestone 3).",
+        help="Số vòng clarification tối đa (chỉ chấp nhận 0 hoặc 1).",
     )
 
     args = parser.parse_args()
@@ -75,31 +86,28 @@ def main() -> None:
     input_file = Path(args.input).resolve()
     output_file = Path(args.output).resolve()
     template_file = Path(args.completeness_template).resolve()
-    icd_file = Path(args.icd_catalog).resolve()
+    icd_jsonl_file = Path(args.icd_jsonl).resolve()
+    icd_index_file = Path(args.icd_index).resolve()
 
-    # 1. Load và validate transcript
-    if not input_file.exists():
-        print(f"[ERROR] Không tìm thấy file transcript: {input_file}", file=sys.stderr)
+    # 1. Load và parse transcript (.txt hoặc .json)
+    try:
+        transcript = load_transcript(input_file)
+    except Exception as e:
+        print(f"[ERROR] Không thể đọc transcript '{input_file}': {e}", file=sys.stderr)
         sys.exit(1)
-    raw_transcript = json.loads(input_file.read_text(encoding="utf-8"))
-    transcript = Transcript(**raw_transcript)
 
-    # 2. Load và validate template
+    # 2. Load và validate completeness template
     if not template_file.exists():
         print(f"[ERROR] Không tìm thấy template file: {template_file}", file=sys.stderr)
         sys.exit(1)
     raw_template = json.loads(template_file.read_text(encoding="utf-8"))
     template = CompletenessTemplate(**raw_template)
 
-    # 3. Load và validate ICD catalog
-    if not icd_file.exists():
-        print(f"[ERROR] Không tìm thấy ICD catalog file: {icd_file}", file=sys.stderr)
-        sys.exit(1)
-    raw_icd = json.loads(icd_file.read_text(encoding="utf-8"))
-    catalog = [ICDEntry(**item) for item in raw_icd]
-    icd_codes = [c.code for c in catalog]
-    if len(icd_codes) != len(set(icd_codes)):
-        print("[ERROR] Duplicate ICD codes found in catalog.", file=sys.stderr)
+    # 3. Đảm bảo SQLite FTS5 ICD Index tồn tại hoặc rebuild
+    try:
+        icd_meta = build_icd_index(icd_jsonl_file, icd_index_file, force=args.rebuild_icd_index)
+    except Exception as e:
+        print(f"[ERROR] Lỗi xây dựng/đọc chỉ mục ICD SQLite: {e}", file=sys.stderr)
         sys.exit(1)
 
     # 4. Load và validate clarification answers (nếu có)
@@ -119,9 +127,10 @@ def main() -> None:
             )
             sys.exit(1)
 
-    print(f"\n-> Chạy pipeline cho encounter: {transcript.encounter_id}")
+    print(f"\n-> Chạy pipeline Milestone 3.1 cho encounter: {transcript.encounter_id}")
+    print(f"   Input Format: {input_file.suffix.upper()}")
     print(f"   Template ID : {template.template_id}")
-    print(f"   ICD Catalog : {len(catalog)} entries")
+    print(f"   ICD Index   : {icd_index_file.name} ({icd_meta.get('record_count', 0)} records)")
     print(f"   Has Clarifs : {clarification_answers is not None}")
 
     # 5. Build và invoke graph
@@ -130,7 +139,7 @@ def main() -> None:
     initial_state = {
         "transcript": transcript.model_dump(),
         "completeness_template": template.model_dump(),
-        "icd_catalog": [c.model_dump() for c in catalog],
+        "icd_index_path": str(icd_index_file),
         "mock_clarification_answers": clarification_answers.model_dump()
         if clarification_answers
         else None,
@@ -141,6 +150,7 @@ def main() -> None:
         "clarification_round": 0,
         "max_clarification_rounds": args.max_clarification_rounds,
         "soap_output": None,
+        "icd_eligibility": None,
         "icd_suggestions": None,
         "workflow_status": "initialized",
     }
@@ -157,6 +167,7 @@ def main() -> None:
         "clarification_questions": final_state["clarification_questions"],
         "clarification_round": final_state["clarification_round"],
         "soap_output": final_state["soap_output"],
+        "icd_eligibility": final_state["icd_eligibility"],
         "icd_suggestions": final_state["icd_suggestions"],
         "workflow_status": final_state["workflow_status"],
     }

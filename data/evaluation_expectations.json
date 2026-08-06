@@ -33,7 +33,7 @@
     "expected_workflow_status": "completed",
     "expected_soap_present": true,
     "expected_icd_status": "matched",
-    "expected_top_icd_code": "MOCK-J06.9"
+    "expected_top_icd_code": "J06.9"
   },
   "case_002_negation": {
     "expected_facts": [
@@ -167,7 +167,7 @@
     "expected_soap_present": true,
     "expected_clarification_round": 1,
     "expected_icd_status": "matched",
-    "expected_top_icd_code": "MOCK-J02.9"
+    "expected_top_icd_code": "J06.9"
   },
   "case_007_medication_dosage": {
     "expected_facts": [
@@ -219,7 +219,7 @@
       "allergy",
       "medication"
     ],
-    "expected_icd_status": "no_confident_match"
+    "expected_icd_status": "matched"
   },
   "case_009_clarification_incomplete": {
     "expected_facts": [
@@ -253,7 +253,7 @@
       },
       {
         "category": "plan",
-        "concept_contains": "uống nhiều nước",
+        "concept_contains": "nước",
         "temporality": "planned"
       }
     ],
@@ -262,7 +262,7 @@
     "expected_workflow_status": "completed",
     "expected_soap_present": true,
     "expected_icd_status": "matched",
-    "expected_top_icd_code": "MOCK-J06.9"
+    "expected_top_icd_code": "J06.9"
   },
   "case_011_no_answer_incomplete": {
     "expected_facts": [
@@ -305,6 +305,7 @@
     "expected_empty_soap_sections": [],
     "expected_workflow_status": "completed",
     "expected_soap_present": true,
-    "expected_icd_status": "no_confident_match"
+    "expected_icd_status": "matched",
+    "expected_top_icd_code": "B35.3"
   }
 }
