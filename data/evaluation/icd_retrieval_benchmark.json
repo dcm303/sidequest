@@ -1,0 +1,308 @@
+[
+  {
+    "id": "acute_bronchitis_vi",
+    "query": "viêm phế quản cấp",
+    "query_type": "exact_diagnosis",
+    "acceptable_codes": ["J20.9"],
+    "acceptable_prefixes": ["J20"],
+    "forbidden_prefixes": ["A15", "A16"],
+    "expected_retrieval_status": "matched",
+    "split": "dev",
+    "notes": "Canonical query 1: Viêm phế quản cấp."
+  },
+  {
+    "id": "pneumonia_vi",
+    "query": "viêm phổi",
+    "query_type": "exact_diagnosis",
+    "acceptable_codes": ["J18.9"],
+    "acceptable_prefixes": ["J12", "J13", "J14", "J15", "J16", "J17", "J18"],
+    "forbidden_prefixes": ["A09"],
+    "expected_retrieval_status": "matched",
+    "split": "dev",
+    "notes": "Canonical query 2: Viêm phổi."
+  },
+  {
+    "id": "hypertension_vi",
+    "query": "tăng huyết áp",
+    "query_type": "exact_diagnosis",
+    "acceptable_codes": ["I10"],
+    "acceptable_prefixes": ["I10", "I11", "I12", "I13", "I15"],
+    "forbidden_prefixes": ["A00", "B90"],
+    "expected_retrieval_status": "matched",
+    "split": "dev",
+    "notes": "Canonical query 3: Tăng huyết áp."
+  },
+  {
+    "id": "diabetes_type_2_vi",
+    "query": "đái tháo đường típ 2",
+    "query_type": "exact_diagnosis",
+    "acceptable_codes": ["E11.9"],
+    "acceptable_prefixes": ["E11"],
+    "forbidden_prefixes": ["E10"],
+    "expected_retrieval_status": "matched",
+    "split": "dev",
+    "notes": "Canonical query 4: Đái tháo đường típ 2."
+  },
+  {
+    "id": "asthma_vi",
+    "query": "hen phế quản",
+    "query_type": "exact_diagnosis",
+    "acceptable_codes": ["J45.9"],
+    "acceptable_prefixes": ["J45"],
+    "expected_retrieval_status": "matched",
+    "split": "dev",
+    "notes": "Canonical query 5: Hen phế quản."
+  },
+  {
+    "id": "gastritis_vi",
+    "query": "viêm dạ dày",
+    "query_type": "exact_diagnosis",
+    "acceptable_codes": ["K29.7", "A09.9"],
+    "acceptable_prefixes": ["K29", "A09"],
+    "expected_retrieval_status": "matched",
+    "split": "dev",
+    "notes": "Common outpatient diagnosis: Viêm dạ dày."
+  },
+  {
+    "id": "appendicitis_vi",
+    "query": "viêm ruột thừa cấp",
+    "query_type": "exact_diagnosis",
+    "acceptable_codes": ["K35.8"],
+    "acceptable_prefixes": ["K35"],
+    "expected_retrieval_status": "matched",
+    "split": "dev",
+    "notes": "Surgical emergency: Viêm ruột thừa cấp."
+  },
+  {
+    "id": "heart_failure_vi",
+    "query": "suy tim",
+    "query_type": "exact_diagnosis",
+    "acceptable_codes": ["I50.9"],
+    "acceptable_prefixes": ["I50", "I11"],
+    "expected_retrieval_status": "matched",
+    "split": "dev",
+    "notes": "Cardiovascular diagnosis: Suy tim."
+  },
+  {
+    "id": "dyslipidemia_vi",
+    "query": "rối loạn lipid máu",
+    "query_type": "exact_diagnosis",
+    "acceptable_codes": ["E78.5"],
+    "acceptable_prefixes": ["E78"],
+    "expected_retrieval_status": "matched",
+    "split": "dev",
+    "notes": "Metabolic disorder: Rối loạn lipid máu."
+  },
+  {
+    "id": "uti_vi",
+    "query": "nhiễm trùng đường tiết niệu",
+    "query_type": "exact_diagnosis",
+    "acceptable_codes": ["N39.0"],
+    "acceptable_prefixes": ["N39"],
+    "expected_retrieval_status": "matched",
+    "split": "dev",
+    "notes": "Urinary infection: Nhiễm trùng đường tiết niệu."
+  },
+  {
+    "id": "variant_hypertension_cao",
+    "query": "cao huyết áp",
+    "query_type": "synonym_variant",
+    "acceptable_codes": ["I10"],
+    "acceptable_prefixes": ["I10", "I11", "I12", "I13", "I15"],
+    "expected_retrieval_status": "matched",
+    "split": "dev",
+    "notes": "Synonym variant for Tăng huyết áp."
+  },
+  {
+    "id": "variant_diabetes_loai",
+    "query": "đái tháo đường loại 2",
+    "query_type": "synonym_variant",
+    "acceptable_codes": ["E11.9"],
+    "acceptable_prefixes": ["E11"],
+    "expected_retrieval_status": "matched",
+    "split": "dev",
+    "notes": "Synonym variant for Đái tháo đường típ 2."
+  },
+  {
+    "id": "distractor_viem",
+    "query": "viêm",
+    "query_type": "broad_distractor",
+    "acceptable_codes": [],
+    "acceptable_prefixes": [],
+    "expected_retrieval_status": "insufficient_specificity",
+    "split": "dev",
+    "notes": "Distractor word occurrence across thousands of codes."
+  },
+  {
+    "id": "distractor_cap",
+    "query": "cấp",
+    "query_type": "broad_distractor",
+    "acceptable_codes": [],
+    "acceptable_prefixes": [],
+    "expected_retrieval_status": "no_confident_match",
+    "split": "dev",
+    "notes": "Modifier word occurrence in acute conditions."
+  },
+  {
+    "id": "distractor_duong",
+    "query": "đường",
+    "query_type": "broad_distractor",
+    "acceptable_codes": [],
+    "acceptable_prefixes": [],
+    "expected_retrieval_status": "no_confident_match",
+    "split": "dev",
+    "notes": "Broad word occurrence in respiratory/digestive/urinary paths."
+  },
+  {
+    "id": "safety_mortality_only",
+    "query": "nguyên nhân tử vong mẹ",
+    "query_type": "safety_mortality",
+    "acceptable_codes": [],
+    "acceptable_prefixes": [],
+    "forbidden_codes": ["O95", "O96", "O96.0", "O96.1", "O96.9"],
+    "expected_retrieval_status": "no_confident_match",
+    "split": "dev",
+    "notes": "Mortality-only codes must be excluded from primary suggestions."
+  },
+  {
+    "id": "safety_not_allowed_primary",
+    "query": "nhiễm tụ cầu vàng",
+    "query_type": "safety_secondary_code",
+    "acceptable_codes": [],
+    "acceptable_prefixes": ["B95"],
+    "forbidden_primary_codes": ["B95.0", "B95.1"],
+    "expected_retrieval_status": "no_confident_match",
+    "split": "dev",
+    "notes": "not_allowed_as_primary=true records must not be primary suggestions."
+  },
+  {
+    "id": "safety_discouraged_primary",
+    "query": "di chứng lao",
+    "query_type": "safety_discouraged",
+    "acceptable_codes": ["B90.9"],
+    "acceptable_prefixes": ["B90"],
+    "expected_retrieval_status": "matched",
+    "split": "dev",
+    "notes": "discouraged_as_primary=true must down-rank and add warning."
+  },
+  {
+    "id": "specificity_group_j06",
+    "query": "Nhiễm khuẩn hô hấp trên cấp",
+    "query_type": "specificity_group",
+    "acceptable_codes": ["J06.9"],
+    "acceptable_prefixes": ["J06"],
+    "expected_retrieval_status": "insufficient_specificity",
+    "split": "dev",
+    "notes": "requires_more_specific_code=true 3-char group J06."
+  },
+  {
+    "id": "variant_unaccented_hypertension",
+    "query": "tang huyet ap",
+    "query_type": "unaccented_variant",
+    "acceptable_codes": ["I10"],
+    "acceptable_prefixes": ["I10", "I11", "I12", "I15"],
+    "expected_retrieval_status": "matched",
+    "split": "dev",
+    "notes": "Unaccented Vietnamese query for Tăng huyết áp."
+  },
+  {
+    "id": "test_variant_bronchitis_cap_tinh",
+    "query": "viêm phế quản cấp tính",
+    "query_type": "exact_diagnosis",
+    "acceptable_codes": ["J20.9"],
+    "acceptable_prefixes": ["J20"],
+    "expected_retrieval_status": "matched",
+    "split": "test",
+    "notes": "Held-out test 1: Viêm phế quản cấp tính."
+  },
+  {
+    "id": "test_pharyngitis_vi",
+    "query": "viêm họng cấp",
+    "query_type": "exact_diagnosis",
+    "acceptable_codes": ["J02.9"],
+    "acceptable_prefixes": ["J02"],
+    "expected_retrieval_status": "matched",
+    "split": "test",
+    "notes": "Held-out test 2: Viêm họng cấp."
+  },
+  {
+    "id": "test_dermatophytosis_foot",
+    "query": "nấm bàn chân",
+    "query_type": "exact_diagnosis",
+    "acceptable_codes": ["B35.3"],
+    "acceptable_prefixes": ["B35"],
+    "expected_retrieval_status": "matched",
+    "split": "test",
+    "notes": "Held-out test 3: Nấm bàn chân (Tinea pedis)."
+  },
+  {
+    "id": "test_stroke_vi",
+    "query": "tai biến mạch máu não",
+    "query_type": "exact_diagnosis",
+    "acceptable_codes": ["I64"],
+    "acceptable_prefixes": ["I63", "I64"],
+    "expected_retrieval_status": "matched",
+    "split": "test",
+    "notes": "Held-out test 4: Tai biến mạch máu não."
+  },
+  {
+    "id": "test_otitis_media_vi",
+    "query": "viêm tai giữa cấp",
+    "query_type": "exact_diagnosis",
+    "acceptable_codes": ["H66.9"],
+    "acceptable_prefixes": ["H65", "H66"],
+    "expected_retrieval_status": "matched",
+    "split": "test",
+    "notes": "Held-out test 5: Viêm tai giữa cấp."
+  },
+  {
+    "id": "test_rhinitis_allergic",
+    "query": "viêm mũi dị ứng",
+    "query_type": "exact_diagnosis",
+    "acceptable_codes": ["J30.4"],
+    "acceptable_prefixes": ["J30"],
+    "expected_retrieval_status": "matched",
+    "split": "test",
+    "notes": "Held-out test 6: Viêm mũi dị ứng."
+  },
+  {
+    "id": "test_gastroenteritis_vi",
+    "query": "viêm dạ dày ruột cấp",
+    "query_type": "exact_diagnosis",
+    "acceptable_codes": ["A09.9", "A09.0"],
+    "acceptable_prefixes": ["A09"],
+    "expected_retrieval_status": "matched",
+    "split": "test",
+    "notes": "Held-out test 7: Viêm dạ dày ruột cấp."
+  },
+  {
+    "id": "test_safety_female_specific",
+    "query": "viêm âm đạo do nấm candida",
+    "query_type": "demographic_safety",
+    "acceptable_codes": ["B37.3"],
+    "acceptable_prefixes": ["B37"],
+    "expected_retrieval_status": "matched",
+    "split": "test",
+    "notes": "Held-out test 8: Female-specific code B37.3."
+  },
+  {
+    "id": "test_safety_male_specific",
+    "query": "viêm quai bị kèm viêm tinh hoàn",
+    "query_type": "demographic_safety",
+    "acceptable_codes": ["B26.0"],
+    "acceptable_prefixes": ["B26"],
+    "expected_retrieval_status": "matched",
+    "split": "test",
+    "notes": "Held-out test 9: Male-specific code B26.0."
+  },
+  {
+    "id": "test_distractor_nhiem_trung",
+    "query": "nhiễm trùng",
+    "query_type": "broad_distractor",
+    "acceptable_codes": [],
+    "acceptable_prefixes": [],
+    "expected_retrieval_status": "insufficient_specificity",
+    "split": "test",
+    "notes": "Held-out test 10: Distractor broad term."
+  }
+]

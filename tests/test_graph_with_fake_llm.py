@@ -154,6 +154,18 @@ class _QueuedFakeLLM:
 
 def _make_initial_state(transcript=None, template=None, index_path=None, clarifications=None, max_rounds=1):
     default_db = _ROOT / "data" / "icd10" / "index" / "icd10_fts.db"
+    if not index_path and not default_db.exists():
+        import tempfile
+        from clinical_agent.icd_index import build_icd_index
+        temp_dir = Path(tempfile.gettempdir())
+        jsonl_file = _ROOT / "data" / "icd10" / "processed" / "icd10_vi.jsonl"
+        temp_db = temp_dir / "temp_icd10_test.db"
+        if jsonl_file.exists():
+            build_icd_index(jsonl_file, temp_db, force=False)
+            index_path = str(temp_db)
+        else:
+            index_path = str(default_db)
+
     return {
         "transcript": transcript or MOCK_TRANSCRIPT_DICT,
         "completeness_template": template or MOCK_TEMPLATE_DICT,

@@ -373,6 +373,7 @@ class ICDCandidate(BaseModelWithStrip):
 
     coding_warnings: list[str] = Field(default_factory=list)
     requires_doctor_confirmation: Literal[True] = True
+    safety_flags: dict[str, bool] = Field(default_factory=dict)
 
 
 class AssessmentICDSuggestion(BaseModelWithStrip):

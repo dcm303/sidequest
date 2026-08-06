@@ -103,11 +103,13 @@ def main() -> None:
     raw_template = json.loads(template_file.read_text(encoding="utf-8"))
     template = CompletenessTemplate(**raw_template)
 
-    # 3. Đảm bảo SQLite FTS5 ICD Index tồn tại hoặc rebuild
+    # 3. Đảm bảo SQLite FTS5 ICD Index và Dense Vector Index tồn tại hoặc rebuild
     try:
+        from clinical_agent.icd_dense import build_icd_dense_index
         icd_meta = build_icd_index(icd_jsonl_file, icd_index_file, force=args.rebuild_icd_index)
+        build_icd_dense_index(icd_jsonl_file, icd_index_file.parent, force=args.rebuild_icd_index)
     except Exception as e:
-        print(f"[ERROR] Lỗi xây dựng/đọc chỉ mục ICD SQLite: {e}", file=sys.stderr)
+        print(f"[ERROR] Lỗi xây dựng/đọc chỉ mục ICD SQLite/Dense: {e}", file=sys.stderr)
         sys.exit(1)
 
     # 4. Load và validate clarification answers (nếu có)

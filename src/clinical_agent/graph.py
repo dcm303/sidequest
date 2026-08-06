@@ -329,9 +329,10 @@ def retrieve_icd_candidates(state: ClinicalAgentState) -> dict:
     facts_output = ClinicalFactsOutput(**state["clinical_facts"])
     eligibility = ICDEligibilityOutput(**state["icd_eligibility"])
     index_path = state["icd_index_path"]
+    retriever_type = state.get("retriever_type", "stage_4_hybrid_rrf")
 
     suggestions_output = retrieve_icd_suggestions(
-        eligibility, facts_output.facts, index_path
+        eligibility, facts_output.facts, index_path, retriever_type=retriever_type
     )
 
     print("\n=== [Node 7] ICD Candidates Retrieved ===")
@@ -353,9 +354,10 @@ def complete_without_icd(state: ClinicalAgentState) -> dict:
     facts_output = ClinicalFactsOutput(**state["clinical_facts"])
     eligibility = ICDEligibilityOutput(**state["icd_eligibility"])
     index_path = state["icd_index_path"]
+    retriever_type = state.get("retriever_type", "stage_4_hybrid_rrf")
 
     suggestions_output = retrieve_icd_suggestions(
-        eligibility, facts_output.facts, index_path
+        eligibility, facts_output.facts, index_path, retriever_type=retriever_type
     )
 
     print("\n=== [Node 8] Completed Without ICD Suggestions ===")
