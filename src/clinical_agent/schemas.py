@@ -33,11 +33,12 @@ class Transcript(BaseModelWithStrip):
         return self
 
 
-class FactEvidence(BaseModelWithStrip):
-    """Đoạn bằng chứng trực tiếp hỗ trợ một clinical fact."""
+class CandidateEvidence(BaseModelWithStrip):
+    """Đoạn bằng chứng trực tiếp do LLM đề xuất (chờ Python resolve span)."""
 
     turn_id: str = Field(min_length=1)
     quote: str = Field(min_length=1)
+    occurrence: int = Field(default=1, ge=1)
 
 
 FactCategory = Literal[
@@ -64,8 +65,55 @@ AssessmentType = Literal[
 ]
 
 
+class CandidateClinicalFact(BaseModelWithStrip):
+    """Fact lâm sàng do LLM sinh (candidate) trước khi Python resolve grounding."""
+
+    fact_id: str = Field(min_length=1)
+    category: FactCategory
+    concept: str = Field(min_length=1)
+    text: str = Field(min_length=1)
+    assertion: Literal[
+        "present",
+        "negated",
+        "uncertain",
+        "unknown",
+    ]
+    temporality: Literal[
+        "current",
+        "past",
+        "resolved",
+        "planned",
+        "unknown",
+    ]
+    evidence: list[CandidateEvidence] = Field(min_length=1)
+    assessment_type: AssessmentType | None = None
+
+
+class CandidateFactsLLMOutput(BaseModelWithStrip):
+    """Dữ liệu thô do LLM trích xuất."""
+
+    facts: list[CandidateClinicalFact] = Field(default_factory=list)
+
+
+class FactEvidence(BaseModelWithStrip):
+    """Đoạn bằng chứng trực tiếp đã được Python resolve chính xác vị trí span."""
+
+    turn_id: str = Field(min_length=1)
+    quote: str = Field(min_length=1)
+    start_in_turn: int = Field(ge=0)
+    end_in_turn: int = Field(ge=0)
+
+    @model_validator(mode="after")
+    def validate_span_order(self) -> "FactEvidence":
+        if self.start_in_turn >= self.end_in_turn:
+            raise ValueError(
+                f"Invalid span: start_in_turn ({self.start_in_turn}) must be strictly less than end_in_turn ({self.end_in_turn})."
+            )
+        return self
+
+
 class ClinicalFact(BaseModelWithStrip):
-    """Một dữ kiện lâm sàng có ngữ nghĩa và bằng chứng nguồn."""
+    """Một dữ kiện lâm sàng có ngữ nghĩa và bằng chứng nguồn đã resolve."""
 
     fact_id: str = Field(min_length=1)
     category: FactCategory
@@ -98,10 +146,33 @@ class ClinicalFact(BaseModelWithStrip):
         return self
 
 
-class ClinicalFactsOutput(BaseModelWithStrip):
-    """Tập hợp các clinical facts được trích xuất."""
+class ExtractionIssue(BaseModelWithStrip):
+    """Chi tiết lỗi trích xuất hoặc grounding."""
 
-    facts: list[ClinicalFact]
+    fact_id: str | None = None
+    turn_id: str | None = None
+    raw_quote: str | None = None
+    issue_type: Literal[
+        "quote_not_found",
+        "normalized_quote_recovered",
+        "invalid_turn_id",
+        "occurrence_out_of_range",
+        "speaker_mismatch",
+        "missing_assessment_type",
+        "no_valid_evidence",
+        "llm_error",
+        "structured_output_error",
+    ]
+    severity: Literal["warning", "critical"]
+    message: str = Field(min_length=1)
+
+
+class ClinicalFactsOutput(BaseModelWithStrip):
+    """Tập hợp các clinical facts hoàn chỉnh đã qua Python grounding resolution."""
+
+    facts: list[ClinicalFact] = Field(default_factory=list)
+    status: Literal["success", "degraded", "failed"] = "success"
+    issues: list[ExtractionIssue] = Field(default_factory=list)
 
     @model_validator(mode="after")
     def validate_unique_fact_ids(self) -> "ClinicalFactsOutput":
@@ -129,25 +200,260 @@ class SOAPOutput(BaseModelWithStrip):
 
 
 # ---------------------------------------------------------------------------
-# Grounding validation — Python thuần, không phải Pydantic validator
+# Grounding Resolver — Python thuần tự tính span và canonicalize quote
 # ---------------------------------------------------------------------------
+
+import re
+import unicodedata
+
 
 def _normalize_for_match(text: str) -> str:
     return " ".join(text.casefold().split())
+
+
+def _find_quote_in_segment(
+    raw_quote: str,
+    occurrence: int,
+    text: str,
+) -> tuple[int, int, str, bool] | str:
+    """Tìm vị trí quote trong text theo occurrence.
+
+    Returns:
+        (start, end, canonical_quote, is_recovered_by_norm) hoặc "occurrence_out_of_range" / "quote_not_found".
+    """
+    if not raw_quote or not text:
+        return "quote_not_found"
+
+    # Fast path cho occurrence=1 exact match
+    if occurrence == 1:
+        idx = text.find(raw_quote)
+        if idx != -1:
+            end = idx + len(raw_quote)
+            canonical_quote = text[idx:end]
+            return (idx, end, canonical_quote, False)
+
+    # 1. General exact match search
+    pattern = re.escape(raw_quote)
+    exact_matches = [m.start() for m in re.finditer(pattern, text)]
+    if exact_matches:
+        if occurrence <= len(exact_matches):
+            start = exact_matches[occurrence - 1]
+            end = start + len(raw_quote)
+            canonical_quote = text[start:end]
+            assert text[start:end] == canonical_quote
+            return (start, end, canonical_quote, False)
+        else:
+            return "occurrence_out_of_range"
+
+    # 2. Tolerant match (whitespace / casefold)
+    norm_chars = []
+    orig_indices = []
+    for idx, char in enumerate(text):
+        if not char.isspace():
+            norm_chars.append(char.casefold())
+            orig_indices.append(idx)
+        else:
+            if norm_chars and norm_chars[-1] != " ":
+                norm_chars.append(" ")
+                orig_indices.append(idx)
+
+    norm_text = "".join(norm_chars)
+    norm_quote = " ".join(raw_quote.casefold().split())
+    if not norm_quote:
+        return "quote_not_found"
+
+    norm_pattern = re.escape(norm_quote)
+    norm_matches = [m.start() for m in re.finditer(norm_pattern, norm_text)]
+    if norm_matches:
+        if occurrence <= len(norm_matches):
+            n_start = norm_matches[occurrence - 1]
+            n_end = min(n_start + len(norm_quote), len(orig_indices))
+            orig_start = orig_indices[n_start]
+            orig_end = orig_indices[n_end - 1] + 1
+            canonical_quote = text[orig_start:orig_end]
+            assert text[orig_start:orig_end] == canonical_quote
+            return (orig_start, orig_end, canonical_quote, True)
+        else:
+            return "occurrence_out_of_range"
+
+    return "quote_not_found"
+
+
+def resolve_and_ground_clinical_facts(
+    candidate_output: CandidateFactsLLMOutput | None,
+    transcript: Transcript,
+    llm_error_message: str | None = None,
+) -> ClinicalFactsOutput:
+    """Tự động giải quyết grounding, tính toán span và đánh giá trạng thái output."""
+    issues: list[ExtractionIssue] = []
+
+    if candidate_output is None:
+        issues.append(
+            ExtractionIssue(
+                issue_type="structured_output_error" if not llm_error_message else "llm_error",
+                severity="critical",
+                message=llm_error_message or "Không thể parse candidate facts từ LLM.",
+            )
+        )
+        return ClinicalFactsOutput(facts=[], status="failed", issues=issues)
+
+    segment_by_id = {seg.turn_id: seg for seg in transcript.segments}
+    resolved_facts: list[ClinicalFact] = []
+
+    total_candidates = len(candidate_output.facts)
+    groundable_candidates_generated = 0
+    critical_generated = {
+        "assessment": 0,
+        "plan": 0,
+    }
+    critical_resolved = {
+        "assessment": 0,
+        "plan": 0,
+    }
+
+    for candidate in candidate_output.facts:
+        ass_type = candidate.assessment_type
+        if candidate.category == "assessment" and ass_type is None:
+            issues.append(
+                ExtractionIssue(
+                    fact_id=candidate.fact_id,
+                    issue_type="missing_assessment_type",
+                    severity="critical",
+                    message=f"Candidate fact '{candidate.fact_id}' (category='assessment') thiếu assessment_type.",
+                )
+            )
+            continue
+        elif candidate.category != "assessment":
+            ass_type = None
+
+        groundable_candidates_generated += 1
+        is_critical_category = candidate.category in ("assessment", "plan")
+        if is_critical_category:
+            critical_generated[candidate.category] += 1
+
+        valid_evidences: list[FactEvidence] = []
+
+        for cand_ev in candidate.evidence:
+            segment = segment_by_id.get(cand_ev.turn_id)
+            if segment is None:
+                issues.append(
+                    ExtractionIssue(
+                        fact_id=candidate.fact_id,
+                        turn_id=cand_ev.turn_id,
+                        raw_quote=cand_ev.quote,
+                        issue_type="invalid_turn_id",
+                        severity="warning",
+                        message=f"Turn ID '{cand_ev.turn_id}' không tồn tại trong transcript.",
+                    )
+                )
+                continue
+
+            if candidate.category in ("assessment", "investigation", "plan") and segment.speaker != "doctor":
+                issues.append(
+                    ExtractionIssue(
+                        fact_id=candidate.fact_id,
+                        turn_id=cand_ev.turn_id,
+                        raw_quote=cand_ev.quote,
+                        issue_type="speaker_mismatch",
+                        severity="warning",
+                        message=f"Fact category '{candidate.category}' trỏ tới turn người bệnh '{cand_ev.turn_id}'.",
+                    )
+                )
+                continue
+
+            match_res = _find_quote_in_segment(cand_ev.quote, cand_ev.occurrence, segment.text)
+            if isinstance(match_res, tuple):
+                start, end, canonical_quote, recovered = match_res
+                valid_evidences.append(
+                    FactEvidence(
+                        turn_id=cand_ev.turn_id,
+                        quote=canonical_quote,
+                        start_in_turn=start,
+                        end_in_turn=end,
+                    )
+                )
+                if recovered:
+                    issues.append(
+                        ExtractionIssue(
+                            fact_id=candidate.fact_id,
+                            turn_id=cand_ev.turn_id,
+                            raw_quote=cand_ev.quote,
+                            issue_type="normalized_quote_recovered",
+                            severity="warning",
+                            message=f"Tolerant match đã khôi phục quote '{cand_ev.quote}' thành '{canonical_quote}'.",
+                        )
+                    )
+            elif match_res == "occurrence_out_of_range":
+                issues.append(
+                    ExtractionIssue(
+                        fact_id=candidate.fact_id,
+                        turn_id=cand_ev.turn_id,
+                        raw_quote=cand_ev.quote,
+                        issue_type="occurrence_out_of_range",
+                        severity="warning",
+                        message=f"Occurrence {cand_ev.occurrence} vượt quá số lần xuất hiện của quote '{cand_ev.quote}' trong turn '{cand_ev.turn_id}'.",
+                    )
+                )
+            else:
+                issues.append(
+                    ExtractionIssue(
+                        fact_id=candidate.fact_id,
+                        turn_id=cand_ev.turn_id,
+                        raw_quote=cand_ev.quote,
+                        issue_type="quote_not_found",
+                        severity="warning",
+                        message=f"Quote '{cand_ev.quote}' không tìm thấy trong turn '{cand_ev.turn_id}'.",
+                    )
+                )
+
+        if valid_evidences:
+            resolved_fact = ClinicalFact(
+                fact_id=candidate.fact_id,
+                category=candidate.category,
+                concept=candidate.concept,
+                text=candidate.text,
+                assertion=candidate.assertion,
+                temporality=candidate.temporality,
+                evidence=valid_evidences,
+                assessment_type=ass_type,
+            )
+            resolved_facts.append(resolved_fact)
+            if is_critical_category:
+                critical_resolved[candidate.category] += 1
+        else:
+            issues.append(
+                ExtractionIssue(
+                    fact_id=candidate.fact_id,
+                    issue_type="no_valid_evidence",
+                    severity="critical" if is_critical_category else "warning",
+                    message=f"Fact '{candidate.fact_id}' bị loại bỏ hoàn toàn do không có bằng chứng hợp lệ.",
+                )
+            )
+
+    # Đánh giá status
+    if any(
+        critical_generated[category] > 0 and critical_resolved[category] == 0
+        for category in critical_generated
+    ):
+        status = "failed"
+    elif groundable_candidates_generated > 0 and len(resolved_facts) == 0:
+        status = "failed"
+    elif issues:
+        status = "degraded"
+    else:
+        status = "success"
+
+    return ClinicalFactsOutput(facts=resolved_facts, status=status, issues=issues)
 
 
 def validate_fact_references(
     facts_output: ClinicalFactsOutput,
     transcript: Transcript,
 ) -> None:
-    """Kiểm tra mọi evidence in facts hợp lệ và khớp với transcript.
-
-    Raises:
-        ValueError: Nếu turn_id không tồn tại, quote không trùng khớp,
-                    hoặc assessment/investigation/plan trỏ tới turn của bệnh nhân.
-    """
+    """Hàm legacy backward-compatibility cho unit tests cũ."""
+    if facts_output.status == "failed":
+        raise ValueError("ClinicalFactsOutput có trạng thái failed.")
     segment_by_id = {seg.turn_id: seg for seg in transcript.segments}
-
     for fact in facts_output.facts:
         for ev in fact.evidence:
             segment = segment_by_id.get(ev.turn_id)
@@ -157,12 +463,16 @@ def validate_fact_references(
                     f"không tồn tại trong transcript."
                 )
 
-            normalized_quote = _normalize_for_match(ev.quote)
-            normalized_text = _normalize_for_match(segment.text)
-            if normalized_quote not in normalized_text:
+            if not (0 <= ev.start_in_turn < ev.end_in_turn <= len(segment.text)):
                 raise ValueError(
-                    f"Fact '{fact.fact_id}' evidence quote '{ev.quote}' "
-                    f"không xuất hiện trong turn '{ev.turn_id}' text."
+                    f"Fact '{fact.fact_id}' evidence span [{ev.start_in_turn}:{ev.end_in_turn}] "
+                    f"nằm ngoài phạm vi của turn '{ev.turn_id}' (độ dài {len(segment.text)})."
+                )
+
+            if segment.text[ev.start_in_turn:ev.end_in_turn] != ev.quote:
+                raise ValueError(
+                    f"Fact '{fact.fact_id}' evidence span [{ev.start_in_turn}:{ev.end_in_turn}] "
+                    f"nội dung '{segment.text[ev.start_in_turn:ev.end_in_turn]}' không khớp với quote '{ev.quote}'."
                 )
 
             if fact.category in ("assessment", "investigation", "plan") and segment.speaker != "doctor":

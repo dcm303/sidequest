@@ -14,6 +14,7 @@ from clinical_agent.prompts import (
     SOAP_GENERATION_SYSTEM,
 )
 from clinical_agent.schemas import (
+    CandidateFactsLLMOutput,
     ClarificationQuestionsOutput,
     ClinicalFactsOutput,
     CompletenessTemplate,
@@ -22,7 +23,7 @@ from clinical_agent.schemas import (
     SOAPOutput,
     Transcript,
     TranscriptSegment,
-    validate_fact_references,
+    resolve_and_ground_clinical_facts,
     validate_soap_references,
 )
 
@@ -40,6 +41,8 @@ class ClinicalAgentState(TypedDict):
     mock_clarification_answers: dict | None
 
     clinical_facts: dict | None
+    extraction_status: str
+    extraction_issues: list[dict]
 
     missing_fields: list[dict]
     has_blocking_missing_fields: bool
@@ -60,7 +63,7 @@ class ClinicalAgentState(TypedDict):
 # ---------------------------------------------------------------------------
 
 def extract_clinical_facts(state: ClinicalAgentState) -> dict:
-    """Node 1: Trích xuất clinical facts từ transcript."""
+    """Node 1: Trích xuất candidate facts từ transcript và Python resolve grounding."""
     transcript_obj = Transcript(**state["transcript"])
 
     transcript_text = "\n".join(
@@ -68,20 +71,32 @@ def extract_clinical_facts(state: ClinicalAgentState) -> dict:
         for seg in transcript_obj.segments
     )
 
-    llm = create_llm().with_structured_output(ClinicalFactsOutput)
+    candidate_output: CandidateFactsLLMOutput | None = None
+    llm_err_msg: str | None = None
 
-    result: ClinicalFactsOutput = llm.invoke(
-        [
-            {"role": "system", "content": FACT_EXTRACTION_SYSTEM},
-            {"role": "user", "content": f"Transcript:\n{transcript_text}"},
-        ]
+    try:
+        llm = create_llm().with_structured_output(CandidateFactsLLMOutput)
+        candidate_output = llm.invoke(
+            [
+                {"role": "system", "content": FACT_EXTRACTION_SYSTEM},
+                {"role": "user", "content": f"Transcript:\n{transcript_text}"},
+            ]
+        )
+    except Exception as e:
+        llm_err_msg = str(e)
+
+    result: ClinicalFactsOutput = resolve_and_ground_clinical_facts(
+        candidate_output, transcript_obj, llm_error_message=llm_err_msg
     )
 
-    validate_fact_references(result, transcript_obj)
-
-    print("\n=== [Node 1] Enriched Clinical Facts Extracted ===")
+    print("\n=== [Node 1] Grounded Clinical Facts Extracted ===")
+    print(f"  Status : {result.status}")
+    print(f"  Issues : {len(result.issues)}")
     for fact in result.facts:
-        ev_str = ", ".join(f"{ev.turn_id} -> '{ev.quote}'" for ev in fact.evidence)
+        ev_str = ", ".join(
+            f"{ev.turn_id} -> '{ev.quote}' [{ev.start_in_turn}:{ev.end_in_turn}]"
+            for ev in fact.evidence
+        )
         atype_str = f" | assessment_type={fact.assessment_type}" if fact.assessment_type else ""
         print(
             f"  [{fact.fact_id}] {fact.category} | concept={fact.concept} | "
@@ -90,10 +105,23 @@ def extract_clinical_facts(state: ClinicalAgentState) -> dict:
         print(f"        text: {fact.text}")
         print(f"        evidence: {ev_str}")
 
+    wf_status = "extraction_failed" if result.status == "failed" else "facts_extracted"
+
     return {
         "clinical_facts": result.model_dump(),
-        "workflow_status": "facts_extracted",
+        "extraction_status": result.status,
+        "extraction_issues": [issue.model_dump() for issue in result.issues],
+        "workflow_status": wf_status,
     }
+
+
+def route_after_fact_extraction(state: ClinicalAgentState) -> str:
+    """Router phân nhánh dựa trên trạng thái trích xuất của Extractor Node."""
+    status = state.get("extraction_status")
+    wf_status = state.get("workflow_status")
+    if status == "failed" or wf_status == "extraction_failed":
+        return "finish_extraction_failed"
+    return "detect_missing_fields"
 
 
 # ---------------------------------------------------------------------------
@@ -388,6 +416,23 @@ def finish_incomplete(state: ClinicalAgentState) -> dict:
 
 
 # ---------------------------------------------------------------------------
+# Node 10: finish_extraction_failed
+# ---------------------------------------------------------------------------
+
+def finish_extraction_failed(state: ClinicalAgentState) -> dict:
+    """Node 10: Kết thúc an toàn khi trích xuất dữ kiện bị lỗi không khôi phục được."""
+    print("\n=== [Node 10] Workflow Finished Extraction Failed ===")
+    print(f"  Issues count : {len(state.get('extraction_issues', []))}")
+
+    return {
+        "soap_output": None,
+        "icd_eligibility": None,
+        "icd_suggestions": None,
+        "workflow_status": "extraction_failed",
+    }
+
+
+# ---------------------------------------------------------------------------
 # Graph builder
 # ---------------------------------------------------------------------------
 
@@ -406,9 +451,17 @@ def build_graph():
     builder.add_node("retrieve_icd_candidates", retrieve_icd_candidates)
     builder.add_node("complete_without_icd", complete_without_icd)
     builder.add_node("finish_incomplete", finish_incomplete)
+    builder.add_node("finish_extraction_failed", finish_extraction_failed)
 
     builder.add_edge(START, "extract_clinical_facts")
-    builder.add_edge("extract_clinical_facts", "detect_missing_fields")
+    builder.add_conditional_edges(
+        "extract_clinical_facts",
+        route_after_fact_extraction,
+        {
+            "detect_missing_fields": "detect_missing_fields",
+            "finish_extraction_failed": "finish_extraction_failed",
+        },
+    )
 
     builder.add_conditional_edges(
         "detect_missing_fields",
@@ -444,5 +497,6 @@ def build_graph():
     builder.add_edge("retrieve_icd_candidates", END)
     builder.add_edge("complete_without_icd", END)
     builder.add_edge("finish_incomplete", END)
+    builder.add_edge("finish_extraction_failed", END)
 
     return builder.compile()

@@ -108,7 +108,7 @@ def test_assess_icd_eligibility_confirmed_diagnosis(sample_transcript):
             text="chẩn đoán viêm đường hô hấp trên cấp",
             assertion="present",
             temporality="current",
-            evidence=[FactEvidence(turn_id="D01", quote="viêm đường hô hấp trên cấp")],
+            evidence=[FactEvidence(turn_id="D01", quote="viêm đường hô hấp trên cấp", start_in_turn=20, end_in_turn=47)],
             assessment_type="confirmed_diagnosis",
         )
     ]
@@ -127,7 +127,7 @@ def test_assess_icd_eligibility_working_diagnosis(sample_transcript):
             text="nghĩ nhiều viêm phế quản cấp",
             assertion="present",
             temporality="current",
-            evidence=[FactEvidence(turn_id="D02", quote="viêm phế quản cấp")],
+            evidence=[FactEvidence(turn_id="D02", quote="viêm phế quản cấp", start_in_turn=14, end_in_turn=31)],
             assessment_type="working_diagnosis",
         )
     ]
@@ -146,7 +146,7 @@ def test_assess_icd_eligibility_differential(sample_transcript):
             text="loại trừ viêm phổi",
             assertion="uncertain",
             temporality="current",
-            evidence=[FactEvidence(turn_id="D03", quote="viêm phổi")],
+            evidence=[FactEvidence(turn_id="D03", quote="viêm phổi", start_in_turn=13, end_in_turn=22)],
             assessment_type="differential",
         )
     ]
@@ -164,7 +164,7 @@ def test_assess_icd_eligibility_undifferentiated(sample_transcript):
             text="chưa gợi ý nguyên nhân duy nhất",
             assertion="present",
             temporality="current",
-            evidence=[FactEvidence(turn_id="D04", quote="chưa gợi ý một nguyên nhân duy nhất")],
+            evidence=[FactEvidence(turn_id="D04", quote="chưa gợi ý một nguyên nhân duy nhất", start_in_turn=19, end_in_turn=54)],
             assessment_type="undifferentiated",
         )
     ]
@@ -182,7 +182,7 @@ def test_patient_self_diagnosis_not_eligible(sample_transcript):
             text="tự nghi viêm họng",
             assertion="uncertain",
             temporality="current",
-            evidence=[FactEvidence(turn_id="P01", quote="nghi viêm họng")],
+            evidence=[FactEvidence(turn_id="P01", quote="nghi viêm họng", start_in_turn=18, end_in_turn=31)],
             assessment_type=None,
         )
     ]
@@ -198,7 +198,7 @@ def test_retrieve_icd_suggestions_fts_search(sample_transcript, sample_sqlite_db
         text="Nhiễm trùng đường hô hấp trên cấp",
         assertion="present",
         temporality="current",
-        evidence=[FactEvidence(turn_id="D01", quote="viêm đường hô hấp trên cấp")],
+        evidence=[FactEvidence(turn_id="D01", quote="viêm đường hô hấp trên cấp", start_in_turn=20, end_in_turn=47)],
         assessment_type="confirmed_diagnosis",
     )
     facts = [fact]
@@ -221,7 +221,7 @@ def test_mortality_only_code_excluded(sample_transcript, sample_sqlite_db):
         text="tử vong",
         assertion="present",
         temporality="current",
-        evidence=[FactEvidence(turn_id="D01", quote="viêm đường hô hấp trên cấp")],
+        evidence=[FactEvidence(turn_id="D01", quote="viêm đường hô hấp trên cấp", start_in_turn=20, end_in_turn=47)],
         assessment_type="confirmed_diagnosis",
     )
     facts = [fact]

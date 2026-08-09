@@ -1,0 +1,11 @@
+Bác sĩ: Chào bác. Tôi xin xác nhận bác là Nguyễn Văn An, 55 tuổi, đúng không ạ?
+Bệnh nhân: Vâng, đúng rồi bác sĩ.
+Bác sĩ: Hôm nay bác thấy trong người thế nào?
+Bệnh nhân: Tôi bị ho kéo dài, khạc đờm và sốt nhẹ mấy ngày nay.
+Bác sĩ: Bác từng dị ứng với thuốc nào chưa?
+Bệnh nhân: Tôi không dị ứng với thuốc nào.
+Bác sĩ: Hiện tại bác có đang dùng thuốc gì không?
+Bệnh nhân: Tôi không dùng thuốc gì.
+Bác sĩ: Kết quả nghe phổi có rale ẩm rải rác. Đánh giá chẩn đoán viêm phế quản cấp.
+Bác sĩ: Tôi sẽ kê đơn thuốc kháng sinh và siro ho cho bác dùng trong 7 ngày.
+Bệnh nhân: Vâng, cảm ơn bác sĩ.

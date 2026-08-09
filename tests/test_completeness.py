@@ -81,7 +81,7 @@ def test_detect_missing_fields_all_satisfied(sample_template, sample_transcript)
                 text="ho khan",
                 assertion="present",
                 temporality="current",
-                evidence=[FactEvidence(turn_id="P01", quote="ho khan")],
+                evidence=[FactEvidence(turn_id="P01", quote="ho khan", start_in_turn=7, end_in_turn=14)],
             ),
             ClinicalFact(
                 fact_id="F02",
@@ -90,7 +90,7 @@ def test_detect_missing_fields_all_satisfied(sample_template, sample_transcript)
                 text="viêm họng cấp",
                 assertion="present",
                 temporality="current",
-                evidence=[FactEvidence(turn_id="D01", quote="viêm họng cấp")],
+                evidence=[FactEvidence(turn_id="D01", quote="viêm họng cấp", start_in_turn=9, end_in_turn=22)],
                 assessment_type="confirmed_diagnosis",
             ),
             ClinicalFact(
@@ -100,7 +100,7 @@ def test_detect_missing_fields_all_satisfied(sample_template, sample_transcript)
                 text="uống thuốc 5 ngày",
                 assertion="present",
                 temporality="planned",
-                evidence=[FactEvidence(turn_id="D01", quote="Uống thuốc 5 ngày")],
+                evidence=[FactEvidence(turn_id="D01", quote="Uống thuốc 5 ngày", start_in_turn=24, end_in_turn=41)],
             ),
             ClinicalFact(
                 fact_id="F04",
@@ -109,7 +109,7 @@ def test_detect_missing_fields_all_satisfied(sample_template, sample_transcript)
                 text="không dị ứng amoxicillin",
                 assertion="negated",
                 temporality="current",
-                evidence=[FactEvidence(turn_id="P01", quote="ho khan")],
+                evidence=[FactEvidence(turn_id="P01", quote="ho khan", start_in_turn=7, end_in_turn=14)],
             ),
             ClinicalFact(
                 fact_id="F05",
@@ -118,7 +118,7 @@ def test_detect_missing_fields_all_satisfied(sample_template, sample_transcript)
                 text="dùng paracetamol",
                 assertion="present",
                 temporality="current",
-                evidence=[FactEvidence(turn_id="P01", quote="ho khan")],
+                evidence=[FactEvidence(turn_id="P01", quote="ho khan", start_in_turn=7, end_in_turn=14)],
             ),
         ]
     )
@@ -137,7 +137,7 @@ def test_investigation_satisfies_plan_rule(sample_template, sample_transcript):
                 text="ho khan",
                 assertion="present",
                 temporality="current",
-                evidence=[FactEvidence(turn_id="P01", quote="ho khan")],
+                evidence=[FactEvidence(turn_id="P01", quote="ho khan", start_in_turn=7, end_in_turn=14)],
             ),
             ClinicalFact(
                 fact_id="F02",
@@ -146,7 +146,7 @@ def test_investigation_satisfies_plan_rule(sample_template, sample_transcript):
                 text="chưa rõ nguyên nhân",
                 assertion="present",
                 temporality="current",
-                evidence=[FactEvidence(turn_id="D01", quote="viêm họng cấp")],
+                evidence=[FactEvidence(turn_id="D01", quote="viêm họng cấp", start_in_turn=9, end_in_turn=22)],
                 assessment_type="undifferentiated",
             ),
             ClinicalFact(
@@ -156,7 +156,7 @@ def test_investigation_satisfies_plan_rule(sample_template, sample_transcript):
                 text="làm công thức máu",
                 assertion="present",
                 temporality="planned",
-                evidence=[FactEvidence(turn_id="D01", quote="Uống thuốc 5 ngày")],
+                evidence=[FactEvidence(turn_id="D01", quote="Uống thuốc 5 ngày", start_in_turn=24, end_in_turn=41)],
             ),
         ]
     )
@@ -175,7 +175,7 @@ def test_detect_missing_fields_missing_assessment_blocking(sample_template, samp
                 text="ho khan",
                 assertion="present",
                 temporality="current",
-                evidence=[FactEvidence(turn_id="P01", quote="ho khan")],
+                evidence=[FactEvidence(turn_id="P01", quote="ho khan", start_in_turn=7, end_in_turn=14)],
             ),
         ]
     )
@@ -205,7 +205,7 @@ def test_patient_self_diagnosis_not_satisfying_doctor_assessment(sample_template
                 text="tự đoán viêm phổi",
                 assertion="uncertain",
                 temporality="current",
-                evidence=[FactEvidence(turn_id="P01", quote="tôi bị viêm phổi")],
+                evidence=[FactEvidence(turn_id="P01", quote="tôi bị viêm phổi", start_in_turn=11, end_in_turn=27)],
             ),
         ]
     )

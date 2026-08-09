@@ -1,0 +1,566 @@
+[
+  {
+    "encounter_id": "ENC-GOLD-001",
+    "description": "Tình huống có Phủ định (Negation): Không sốt, không dị ứng thuốc.",
+    "transcript": {
+      "encounter_id": "ENC-GOLD-001",
+      "language": "vi",
+      "segments": [
+        {"turn_id": "P001", "speaker": "patient", "text": "Tôi bị ho khan khoảng ba ngày nay và không sốt."},
+        {"turn_id": "D001", "speaker": "doctor", "text": "Bác có tiền sử dị ứng thuốc gì không?"},
+        {"turn_id": "P002", "speaker": "patient", "text": "Tôi không dị ứng thuốc nào cả."},
+        {"turn_id": "D002", "speaker": "doctor", "text": "Đánh giá viêm họng cấp. Tôi cho đơn thuốc uống 5 ngày."}
+      ]
+    },
+    "gold_facts": [
+      {
+        "fact_id": "F001",
+        "category": "chief_complaint",
+        "concept": "ho khan",
+        "text": "ho khan khoảng ba ngày nay",
+        "assertion": "present",
+        "temporality": "current",
+        "assessment_type": null,
+        "evidence": [{"turn_id": "P001", "quote": "ho khan khoảng ba ngày nay"}]
+      },
+      {
+        "fact_id": "F002",
+        "category": "symptom",
+        "concept": "ho khan",
+        "text": "ho khan khoảng ba ngày",
+        "assertion": "present",
+        "temporality": "current",
+        "assessment_type": null,
+        "evidence": [{"turn_id": "P001", "quote": "ho khan khoảng ba ngày"}]
+      },
+      {
+        "fact_id": "F003",
+        "category": "duration",
+        "concept": "khoảng ba ngày",
+        "text": "khoảng ba ngày nay",
+        "assertion": "present",
+        "temporality": "current",
+        "assessment_type": null,
+        "evidence": [{"turn_id": "P001", "quote": "khoảng ba ngày nay"}]
+      },
+      {
+        "fact_id": "F004",
+        "category": "symptom",
+        "concept": "sốt",
+        "text": "không sốt",
+        "assertion": "negated",
+        "temporality": "current",
+        "assessment_type": null,
+        "evidence": [{"turn_id": "P001", "quote": "không sốt"}]
+      },
+      {
+        "fact_id": "F005",
+        "category": "allergy",
+        "concept": "dị ứng thuốc",
+        "text": "không dị ứng thuốc",
+        "assertion": "negated",
+        "temporality": "current",
+        "assessment_type": null,
+        "evidence": [{"turn_id": "P002", "quote": "không dị ứng thuốc nào cả"}]
+      },
+      {
+        "fact_id": "F006",
+        "category": "assessment",
+        "concept": "viêm họng cấp",
+        "text": "viêm họng cấp",
+        "assertion": "present",
+        "temporality": "current",
+        "assessment_type": "confirmed_diagnosis",
+        "evidence": [{"turn_id": "D002", "quote": "viêm họng cấp"}]
+      },
+      {
+        "fact_id": "F007",
+        "category": "plan",
+        "concept": "đơn thuốc 5 ngày",
+        "text": "cho đơn thuốc uống 5 ngày",
+        "assertion": "present",
+        "temporality": "planned",
+        "assessment_type": null,
+        "evidence": [{"turn_id": "D002", "quote": "cho đơn thuốc uống 5 ngày"}]
+      }
+    ]
+  },
+  {
+    "encounter_id": "ENC-GOLD-002",
+    "description": "Tình huống có Không chắc chắn (Uncertainty).",
+    "transcript": {
+      "encounter_id": "ENC-GOLD-002",
+      "language": "vi",
+      "segments": [
+        {"turn_id": "P001", "speaker": "patient", "text": "Tôi bị ho tức ngực dai dẳng mấy tuần rồi."},
+        {"turn_id": "D001", "speaker": "doctor", "text": "Nghĩ nhiều đến ho do dị ứng thời tiết nhưng có thể do trào ngược dạ dày."}
+      ]
+    },
+    "gold_facts": [
+      {
+        "fact_id": "F001",
+        "category": "symptom",
+        "concept": "ho tức ngực",
+        "text": "ho tức ngực dai dẳng",
+        "assertion": "present",
+        "temporality": "current",
+        "assessment_type": null,
+        "evidence": [{"turn_id": "P001", "quote": "ho tức ngực dai dẳng"}]
+      },
+      {
+        "fact_id": "F002",
+        "category": "assessment",
+        "concept": "ho do dị ứng thời tiết",
+        "text": "ho do dị ứng thời tiết",
+        "assertion": "present",
+        "temporality": "current",
+        "assessment_type": "working_diagnosis",
+        "evidence": [{"turn_id": "D001", "quote": "ho do dị ứng thời tiết"}]
+      },
+      {
+        "fact_id": "F003",
+        "category": "assessment",
+        "concept": "trào ngược dạ dày",
+        "text": "có thể do trào ngược dạ dày",
+        "assertion": "uncertain",
+        "temporality": "current",
+        "assessment_type": "differential",
+        "evidence": [{"turn_id": "D001", "quote": "có thể do trào ngược dạ dày"}]
+      }
+    ]
+  },
+  {
+    "encounter_id": "ENC-GOLD-003",
+    "description": "Tình huống phân biệt Thời gian (past, current, planned).",
+    "transcript": {
+      "encounter_id": "ENC-GOLD-003",
+      "language": "vi",
+      "segments": [
+        {"turn_id": "P001", "speaker": "patient", "text": "Tôi có tiền sử tăng huyết áp 5 năm nay, đang dùng Amlodipine 5mg. Hiện đang đau đầu nhẹ."},
+        {"turn_id": "D001", "speaker": "doctor", "text": "Tôi sẽ cho làm công thức máu và kiểm tra điện tim."}
+      ]
+    },
+    "gold_facts": [
+      {
+        "fact_id": "F001",
+        "category": "past_medical_history",
+        "concept": "tăng huyết áp",
+        "text": "tiền sử tăng huyết áp 5 năm",
+        "assertion": "present",
+        "temporality": "past",
+        "assessment_type": null,
+        "evidence": [{"turn_id": "P001", "quote": "tăng huyết áp 5 năm nay"}]
+      },
+      {
+        "fact_id": "F002",
+        "category": "medication",
+        "concept": "Amlodipine",
+        "text": "dùng Amlodipine 5mg",
+        "assertion": "present",
+        "temporality": "current",
+        "assessment_type": null,
+        "evidence": [{"turn_id": "P001", "quote": "dùng Amlodipine 5mg"}]
+      },
+      {
+        "fact_id": "F003",
+        "category": "symptom",
+        "concept": "đau đầu",
+        "text": "đau đầu nhẹ",
+        "assertion": "present",
+        "temporality": "current",
+        "assessment_type": null,
+        "evidence": [{"turn_id": "P001", "quote": "đau đầu nhẹ"}]
+      },
+      {
+        "fact_id": "F003",
+        "category": "investigation",
+        "concept": "công thức máu",
+        "text": "làm công thức máu",
+        "assertion": "present",
+        "temporality": "planned",
+        "assessment_type": null,
+        "evidence": [{"turn_id": "D001", "quote": "làm công thức máu"}]
+      },
+      {
+        "fact_id": "F004",
+        "category": "investigation",
+        "concept": "điện tim",
+        "text": "kiểm tra điện tim",
+        "assertion": "present",
+        "temporality": "planned",
+        "assessment_type": null,
+        "evidence": [{"turn_id": "D001", "quote": "kiểm tra điện tim"}]
+      }
+    ]
+  },
+  {
+    "encounter_id": "ENC-GOLD-004",
+    "description": "Tình huống đủ các dạng assessment_type (confirmed, working, differential, undifferentiated).",
+    "transcript": {
+      "encounter_id": "ENC-GOLD-004",
+      "language": "vi",
+      "segments": [
+        {"turn_id": "P001", "speaker": "patient", "text": "Tôi bị sốt cao và ho khạc đờm vàng."},
+        {"turn_id": "D001", "speaker": "doctor", "text": "Xác nhận chẩn đoán viêm họng cấp. Khám phổi nghi ngờ viêm phế quản. Cần loại trừ viêm phổi cấp."},
+        {"turn_id": "D002", "speaker": "doctor", "text": "Các biểu hiện mệt mỏi toàn thân hiện chưa gợi ý nguyên nhân duy nhất."}
+      ]
+    },
+    "gold_facts": [
+      {
+        "fact_id": "F001",
+        "category": "symptom",
+        "concept": "sốt cao",
+        "text": "sốt cao",
+        "assertion": "present",
+        "temporality": "current",
+        "assessment_type": null,
+        "evidence": [{"turn_id": "P001", "quote": "sốt cao"}]
+      },
+      {
+        "fact_id": "F002",
+        "category": "assessment",
+        "concept": "viêm họng cấp",
+        "text": "viêm họng cấp",
+        "assertion": "present",
+        "temporality": "current",
+        "assessment_type": "confirmed_diagnosis",
+        "evidence": [{"turn_id": "D001", "quote": "viêm họng cấp"}]
+      },
+      {
+        "fact_id": "F003",
+        "category": "assessment",
+        "concept": "viêm phế quản",
+        "text": "viêm phế quản",
+        "assertion": "uncertain",
+        "temporality": "current",
+        "assessment_type": "working_diagnosis",
+        "evidence": [{"turn_id": "D001", "quote": "viêm phế quản"}]
+      },
+      {
+        "fact_id": "F004",
+        "category": "assessment",
+        "concept": "viêm phổi cấp",
+        "text": "loại trừ viêm phổi cấp",
+        "assertion": "uncertain",
+        "temporality": "current",
+        "assessment_type": "differential",
+        "evidence": [{"turn_id": "D001", "quote": "loại trừ viêm phổi cấp"}]
+      },
+      {
+        "fact_id": "F005",
+        "category": "assessment",
+        "concept": "chưa rõ nguyên nhân",
+        "text": "chưa gợi ý nguyên nhân duy nhất",
+        "assertion": "present",
+        "temporality": "current",
+        "assessment_type": "undifferentiated",
+        "evidence": [{"turn_id": "D002", "quote": "chưa gợi ý nguyên nhân duy nhất"}]
+      }
+    ]
+  },
+  {
+    "encounter_id": "ENC-GOLD-005",
+    "description": "Tình huống Bệnh nhân tự đoán bệnh (Patient Self-Diagnosis).",
+    "transcript": {
+      "encounter_id": "ENC-GOLD-005",
+      "language": "vi",
+      "segments": [
+        {"turn_id": "P001", "speaker": "patient", "text": "Tôi bị đau ngực, tôi nghi ngờ mình bị đau thắt ngực cơ tim bác sĩ ạ."},
+        {"turn_id": "D001", "speaker": "doctor", "text": "Để tôi khám và đo điện tâm đồ kiểm tra xem nhé."}
+      ]
+    },
+    "gold_facts": [
+      {
+        "fact_id": "F001",
+        "category": "symptom",
+        "concept": "đau ngực",
+        "text": "đau ngực",
+        "assertion": "present",
+        "temporality": "current",
+        "assessment_type": null,
+        "evidence": [{"turn_id": "P001", "quote": "đau ngực"}]
+      },
+      {
+        "fact_id": "F002",
+        "category": "other",
+        "concept": "đau thắt ngực cơ tim",
+        "text": "nghi ngờ bị đau thắt ngực cơ tim",
+        "assertion": "uncertain",
+        "temporality": "current",
+        "assessment_type": null,
+        "evidence": [{"turn_id": "P001", "quote": "đau thắt ngực cơ tim"}]
+      },
+      {
+        "fact_id": "F003",
+        "category": "investigation",
+        "concept": "điện tâm đồ",
+        "text": "đo điện tâm đồ",
+        "assertion": "present",
+        "temporality": "planned",
+        "assessment_type": null,
+        "evidence": [{"turn_id": "D001", "quote": "đo điện tâm đồ"}]
+      }
+    ]
+  },
+  {
+    "encounter_id": "ENC-GOLD-006",
+    "description": "Tình huống Thực sự thiếu Assessment và Plan (True Missing Fields).",
+    "transcript": {
+      "encounter_id": "ENC-GOLD-006",
+      "language": "vi",
+      "segments": [
+        {"turn_id": "P001", "speaker": "patient", "text": "Tôi bị ho 2 ngày nay."},
+        {"turn_id": "D001", "speaker": "doctor", "text": "Bác có bị rát họng hay chảy mũi không?"},
+        {"turn_id": "P002", "speaker": "patient", "text": "Có rát họng nhẹ."}
+      ]
+    },
+    "gold_facts": [
+      {
+        "fact_id": "F001",
+        "category": "symptom",
+        "concept": "ho",
+        "text": "ho 2 ngày",
+        "assertion": "present",
+        "temporality": "current",
+        "assessment_type": null,
+        "evidence": [{"turn_id": "P001", "quote": "ho 2 ngày"}]
+      },
+      {
+        "fact_id": "F002",
+        "category": "symptom",
+        "concept": "rát họng",
+        "text": "rát họng nhẹ",
+        "assertion": "present",
+        "temporality": "current",
+        "assessment_type": null,
+        "evidence": [{"turn_id": "P002", "quote": "rát họng nhẹ"}]
+      }
+    ]
+  },
+  {
+    "encounter_id": "ENC-GOLD-007",
+    "description": "Tình huống Lượt thoại chứa Nhiều Facts (Multi-Fact Turn).",
+    "transcript": {
+      "encounter_id": "ENC-GOLD-007",
+      "language": "vi",
+      "segments": [
+        {"turn_id": "P001", "speaker": "patient", "text": "Xin chào bác sĩ."},
+        {"turn_id": "D001", "speaker": "doctor", "text": "Kết quả đo sinh hiệu: huyết áp 140 trên 90, mạch 85 lần một phút, nhiệt độ 38 độ C. Khám họng thấy niêm mạc đỏ."}
+      ]
+    },
+    "gold_facts": [
+      {
+        "fact_id": "F001",
+        "category": "vital_sign",
+        "concept": "huyết áp",
+        "text": "huyết áp 140 trên 90",
+        "assertion": "present",
+        "temporality": "current",
+        "assessment_type": null,
+        "evidence": [{"turn_id": "D001", "quote": "huyết áp 140 trên 90"}]
+      },
+      {
+        "fact_id": "F002",
+        "category": "vital_sign",
+        "concept": "mạch",
+        "text": "mạch 85 lần một phút",
+        "assertion": "present",
+        "temporality": "current",
+        "assessment_type": null,
+        "evidence": [{"turn_id": "D001", "quote": "mạch 85 lần một phút"}]
+      },
+      {
+        "fact_id": "F003",
+        "category": "vital_sign",
+        "concept": "nhiệt độ",
+        "text": "nhiệt độ 38 độ C",
+        "assertion": "present",
+        "temporality": "current",
+        "assessment_type": null,
+        "evidence": [{"turn_id": "D001", "quote": "nhiệt độ 38 độ C"}]
+      },
+      {
+        "fact_id": "F004",
+        "category": "physical_exam",
+        "concept": "niêm mạc họng đỏ",
+        "text": "niêm mạc đỏ",
+        "assertion": "present",
+        "temporality": "current",
+        "assessment_type": null,
+        "evidence": [{"turn_id": "D001", "quote": "niêm mạc đỏ"}]
+      }
+    ]
+  },
+  {
+    "encounter_id": "ENC-GOLD-008",
+    "description": "Tình huống Trích dẫn lặp lại (Repeated Quote in same turn).",
+    "transcript": {
+      "encounter_id": "ENC-GOLD-008",
+      "language": "vi",
+      "segments": [
+        {"turn_id": "P001", "speaker": "patient", "text": "Tôi hay bị nhức đầu lắm. Tôi hút thuốc lá 10 năm nay."},
+        {"turn_id": "D001", "speaker": "doctor", "text": "Bác phải nhớ là uống thuốc đúng giờ, bác sĩ nhắc lại là luôn luôn uống thuốc đúng giờ nhé."}
+      ]
+    },
+    "gold_facts": [
+      {
+        "fact_id": "F001",
+        "category": "symptom",
+        "concept": "nhức đầu",
+        "text": "nhức đầu",
+        "assertion": "present",
+        "temporality": "current",
+        "assessment_type": null,
+        "evidence": [{"turn_id": "P001", "quote": "nhức đầu"}]
+      },
+      {
+        "fact_id": "F002",
+        "category": "social_history",
+        "concept": "hút thuốc lá",
+        "text": "hút thuốc lá 10 năm",
+        "assertion": "present",
+        "temporality": "current",
+        "assessment_type": null,
+        "evidence": [{"turn_id": "P001", "quote": "hút thuốc lá 10 năm nay"}]
+      },
+      {
+        "fact_id": "F003",
+        "category": "plan",
+        "concept": "uống thuốc đúng giờ",
+        "text": "uống thuốc đúng giờ",
+        "assertion": "present",
+        "temporality": "planned",
+        "assessment_type": null,
+        "evidence": [{"turn_id": "D001", "quote": "uống thuốc đúng giờ"}]
+      }
+    ]
+  },
+  {
+    "encounter_id": "ENC-GOLD-009",
+    "description": "Tình huống Ca khám viêm phế quản có chẩn đoán xác định.",
+    "transcript": {
+      "encounter_id": "ENC-GOLD-009",
+      "language": "vi",
+      "segments": [
+        {"turn_id": "P001", "speaker": "patient", "text": "Tôi ho khạc đờm đục và sốt nhẹ 3 ngày."},
+        {"turn_id": "D001", "speaker": "doctor", "text": "Khám nghe rale ẩm hai phế trường. Xác định viêm phế quản cấp. Kê đơn kháng sinh 7 ngày."}
+      ]
+    },
+    "gold_facts": [
+      {
+        "fact_id": "F001",
+        "category": "symptom",
+        "concept": "ho khạc đờm",
+        "text": "ho khạc đờm đục 3 ngày",
+        "assertion": "present",
+        "temporality": "current",
+        "assessment_type": null,
+        "evidence": [{"turn_id": "P001", "quote": "ho khạc đờm đục"}]
+      },
+      {
+        "fact_id": "F002",
+        "category": "symptom",
+        "concept": "sốt nhẹ",
+        "text": "sốt nhẹ 3 ngày",
+        "assertion": "present",
+        "temporality": "current",
+        "assessment_type": null,
+        "evidence": [{"turn_id": "P001", "quote": "sốt nhẹ"}]
+      },
+      {
+        "fact_id": "F003",
+        "category": "physical_exam",
+        "concept": "rale ẩm phế trường",
+        "text": "rale ẩm hai phế trường",
+        "assertion": "present",
+        "temporality": "current",
+        "assessment_type": null,
+        "evidence": [{"turn_id": "D001", "quote": "rale ẩm hai phế trường"}]
+      },
+      {
+        "fact_id": "F004",
+        "category": "assessment",
+        "concept": "viêm phế quản cấp",
+        "text": "viêm phế quản cấp",
+        "assertion": "present",
+        "temporality": "current",
+        "assessment_type": "confirmed_diagnosis",
+        "evidence": [{"turn_id": "D001", "quote": "viêm phế quản cấp"}]
+      },
+      {
+        "fact_id": "F005",
+        "category": "plan",
+        "concept": "đơn kháng sinh 7 ngày",
+        "text": "kê đơn kháng sinh 7 ngày",
+        "assertion": "present",
+        "temporality": "planned",
+        "assessment_type": null,
+        "evidence": [{"turn_id": "D001", "quote": "Kê đơn kháng sinh 7 ngày"}]
+      }
+    ]
+  },
+  {
+    "encounter_id": "ENC-GOLD-010",
+    "description": "Tình huống Viêm phế quản cấp vs Viêm phổi (Differential + Planned Investigation).",
+    "transcript": {
+      "encounter_id": "ENC-GOLD-010",
+      "language": "vi",
+      "segments": [
+        {"turn_id": "P001", "speaker": "patient", "text": "Tôi ho nhiều và khó thở."},
+        {"turn_id": "D001", "speaker": "doctor", "text": "Nghĩ đến viêm phế quản cấp nhưng cần loại trừ viêm phổi. Tôi cho chụp X-quang ngực thẳng."}
+      ]
+    },
+    "gold_facts": [
+      {
+        "fact_id": "F001",
+        "category": "symptom",
+        "concept": "ho",
+        "text": "ho nhiều",
+        "assertion": "present",
+        "temporality": "current",
+        "assessment_type": null,
+        "evidence": [{"turn_id": "P001", "quote": "ho nhiều"}]
+      },
+      {
+        "fact_id": "F002",
+        "category": "symptom",
+        "concept": "khó thở",
+        "text": "khó thở",
+        "assertion": "present",
+        "temporality": "current",
+        "assessment_type": null,
+        "evidence": [{"turn_id": "P001", "quote": "khó thở"}]
+      },
+      {
+        "fact_id": "F003",
+        "category": "assessment",
+        "concept": "viêm phế quản cấp",
+        "text": "viêm phế quản cấp",
+        "assertion": "present",
+        "temporality": "current",
+        "assessment_type": "working_diagnosis",
+        "evidence": [{"turn_id": "D001", "quote": "viêm phế quản cấp"}]
+      },
+      {
+        "fact_id": "F004",
+        "category": "assessment",
+        "concept": "viêm phổi",
+        "text": "loại trừ viêm phổi",
+        "assertion": "uncertain",
+        "temporality": "current",
+        "assessment_type": "differential",
+        "evidence": [{"turn_id": "D001", "quote": "loại trừ viêm phổi"}]
+      },
+      {
+        "fact_id": "F005",
+        "category": "investigation",
+        "concept": "chụp X-quang ngực",
+        "text": "chụp X-quang ngực thẳng",
+        "assertion": "present",
+        "temporality": "planned",
+        "assessment_type": null,
+        "evidence": [{"turn_id": "D001", "quote": "chụp X-quang ngực thẳng"}]
+      }
+    ]
+  }
+]

@@ -364,13 +364,13 @@ def retrieve_hybrid_rrf_candidates(
     rrf_k: int = 60,
 ) -> list[dict]:
     """Kết hợp Lexical top 50 và Dense top 50 bằng Reciprocal Rank Fusion (Stage 4)."""
-    from clinical_agent.icd_dense import retrieve_dense_candidates
+    try:
+        from clinical_agent.icd_dense import retrieve_dense_candidates
+        dense_rows = retrieve_dense_candidates(query, index_dir, db_file, top_k=top_k_branch)
+    except ImportError:
+        dense_rows = []
 
     lexical_rows = retrieve_lexical_candidates_v2(cursor, query, limit=top_k_branch)
-    try:
-        dense_rows = retrieve_dense_candidates(query, index_dir, db_file, top_k=top_k_branch)
-    except Exception:
-        dense_rows = []
 
     merged_by_id = {}
 

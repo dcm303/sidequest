@@ -71,7 +71,7 @@ def test_parse_all_24_provided_transcripts():
         pytest.skip("Chưa có thư mục transcripts_txt.")
 
     txt_files = sorted(txt_dir.glob("ENC-*.txt"))
-    assert len(txt_files) == 24
+    assert len(txt_files) >= 24
 
     for f in txt_files:
         t = load_txt_transcript(f)

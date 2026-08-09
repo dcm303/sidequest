@@ -29,19 +29,19 @@ Quy tắc trích xuất:
 - `text`: Nội dung diễn đạt của fact giữ đúng ý nghĩa câu thoại gốc.
 - `assertion`: "present" (khẳng định có), "negated" (phủ định không có), "uncertain" (chưa chắc chắn), "unknown" (không rõ).
 - `temporality`: "current" (hiện tại), "past" (quá khứ), "resolved" (đã hết), "planned" (dự định/kế hoạch), "unknown".
-- `evidence`: danh sách các trích dẫn nguồn (`turn_id` và `quote` xuất hiện NGUYÊN VĂN, liên tục trong turn thoại).
+- `evidence`: danh sách các trích dẫn nguồn (`turn_id`, `quote` xuất hiện NGUYÊN VĂN trong turn thoại, và `occurrence` = thứ tự xuất hiện của quote trong turn đó, mặc định 1).
 - Facts thuộc `assessment`, `investigation`, và `plan` BẮT BUỘC trỏ tới turn của bác sĩ (speaker: doctor).
 - Lời tự đoán bệnh của bệnh nhân KHÔNG gán category="assessment", mà đưa vào category="other" với assertion="uncertain" và assessment_type=null.
 
 Ví dụ mẫu:
 Doctor: "Các biểu hiện hiện chưa gợi ý một nguyên nhân duy nhất." [turn_id: D01]
-Output: category="assessment", assessment_type="undifferentiated", concept="chưa rõ nguyên nhân", text="chưa gợi ý nguyên nhân duy nhất", assertion="present", temporality="current", evidence=[{"turn_id": "D01", "quote": "Các biểu hiện hiện chưa gợi ý một nguyên nhân duy nhất."}]
+Output: category="assessment", assessment_type="undifferentiated", concept="chưa rõ nguyên nhân", text="chưa gợi ý nguyên nhân duy nhất", assertion="present", temporality="current", evidence=[{"turn_id": "D01", "quote": "Các biểu hiện hiện chưa gợi ý một nguyên nhân duy nhất.", "occurrence": 1}]
 
 Doctor: "Cần loại trừ viêm phổi." [turn_id: D01]
-Output: category="assessment", assessment_type="differential", concept="viêm phổi", text="loại trừ viêm phổi", assertion="uncertain", temporality="current", evidence=[{"turn_id": "D01", "quote": "loại trừ viêm phổi"}]
+Output: category="assessment", assessment_type="differential", concept="viêm phổi", text="loại trừ viêm phổi", assertion="uncertain", temporality="current", evidence=[{"turn_id": "D01", "quote": "loại trừ viêm phổi", "occurrence": 1}]
 
 Doctor: "Tôi sẽ cho làm công thức máu và kiểm tra chức năng gan thận." [turn_id: D01]
-Output: category="investigation", assessment_type=null, concept="công thức máu", text="làm công thức máu và kiểm tra chức năng gan thận", assertion="present", temporality="planned", evidence=[{"turn_id": "D01", "quote": "làm công thức máu"}]
+Output: category="investigation", assessment_type=null, concept="công thức máu", text="làm công thức máu và kiểm tra chức năng gan thận", assertion="present", temporality="planned", evidence=[{"turn_id": "D01", "quote": "làm công thức máu", "occurrence": 1}]
 """
 
 SOAP_GENERATION_SYSTEM = """Bạn là hệ thống tạo bản nháp SOAP note từ danh sách clinical facts đã trích xuất.

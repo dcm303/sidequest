@@ -1,0 +1,29 @@
+turn: D002
+  quote: 'Tôi bị ho kéo dài, khạc đờm và sốt nhẹ mấy ngày nay.'
+  text : 'Hôm nay bác thấy trong người thế nào?'
+  norm-contains: False
+
+turn: D002
+  quote: 'Tôi bị ho kéo dài, khạc đờm và sốt nhẹ mấy ngày nay.'
+  text : 'Hôm nay bác thấy trong người thế nào?'
+  norm-contains: False
+
+turn: D002
+  quote: 'Tôi bị ho kéo dài, khạc đờm và sốt nhẹ mấy ngày nay.'
+  text : 'Hôm nay bác thấy trong người thế nào?'
+  norm-contains: False
+
+turn: D002
+  quote: 'Tôi bị ho kéo dài, khạc đờm và sốt nhẹ mấy ngày nay.'
+  text : 'Hôm nay bác thấy trong người thế nào?'
+  norm-contains: False
+
+turn: D003
+  quote: 'Tôi không dị ứng với thuốc nào.'
+  text : 'Bác từng dị ứng với thuốc nào chưa?'
+  norm-contains: False
+
+turn: D004
+  quote: 'Tôi không dùng thuốc gì.'
+  text : 'Hiện tại bác có đang dùng thuốc gì không?'
+  norm-contains: False

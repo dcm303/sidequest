@@ -5,6 +5,9 @@ from pathlib import Path
 import pytest
 
 from clinical_agent.schemas import (
+    CandidateFactsLLMOutput,
+    CandidateClinicalFact,
+    CandidateEvidence,
     ClinicalFactsOutput,
     ClinicalFact,
     FactEvidence,
@@ -60,53 +63,53 @@ MOCK_TEMPLATE_DICT = {
     ],
 }
 
-FAKE_FACTS = ClinicalFactsOutput(
+FAKE_CANDIDATE_FACTS = CandidateFactsLLMOutput(
     facts=[
-        ClinicalFact(
+        CandidateClinicalFact(
             fact_id="F001",
             category="symptom",
             concept="ho",
             text="ho khan ba ngày",
             assertion="present",
             temporality="current",
-            evidence=[FactEvidence(turn_id="P01", quote="ho khan ba ngày")],
+            evidence=[CandidateEvidence(turn_id="P01", quote="ho khan ba ngày", occurrence=1)],
         ),
-        ClinicalFact(
+        CandidateClinicalFact(
             fact_id="F002",
             category="vital_sign",
             concept="nhiệt độ",
             text="Nhiệt độ 37.2°C",
             assertion="present",
             temporality="current",
-            evidence=[FactEvidence(turn_id="D01", quote="Nhiệt độ 37.2°C")],
+            evidence=[CandidateEvidence(turn_id="D01", quote="Nhiệt độ 37.2°C", occurrence=1)],
         ),
-        ClinicalFact(
+        CandidateClinicalFact(
             fact_id="F003",
             category="physical_exam",
             concept="khám phổi",
             text="Phổi không ran",
             assertion="negated",
             temporality="current",
-            evidence=[FactEvidence(turn_id="D01", quote="khám phổi không ran")],
+            evidence=[CandidateEvidence(turn_id="D01", quote="khám phổi không ran", occurrence=1)],
         ),
-        ClinicalFact(
+        CandidateClinicalFact(
             fact_id="F004",
             category="assessment",
             concept="viêm đường hô hấp trên",
             text="viêm đường hô hấp trên",
             assertion="present",
             temporality="current",
-            evidence=[FactEvidence(turn_id="D02", quote="viêm đường hô hấp trên")],
+            evidence=[CandidateEvidence(turn_id="D02", quote="viêm đường hô hấp trên", occurrence=1)],
             assessment_type="confirmed_diagnosis",
         ),
-        ClinicalFact(
+        CandidateClinicalFact(
             fact_id="F005",
             category="plan",
             concept="theo dõi",
             text="theo dõi tại nhà",
             assertion="present",
             temporality="planned",
-            evidence=[FactEvidence(turn_id="D02", quote="Theo dõi tại nhà")],
+            evidence=[CandidateEvidence(turn_id="D02", quote="Theo dõi tại nhà", occurrence=1)],
         ),
     ]
 )
@@ -180,6 +183,7 @@ def _make_initial_state(transcript=None, template=None, index_path=None, clarifi
         "soap_output": None,
         "icd_eligibility": None,
         "icd_suggestions": None,
+        "retriever_type": "stage_1_lexical",
         "workflow_status": "initialized",
     }
 
@@ -190,7 +194,7 @@ def _make_initial_state(transcript=None, template=None, index_path=None, clarifi
 
 def test_full_graph_complete_flow(monkeypatch):
     fake_llm = _QueuedFakeLLM({
-        ClinicalFactsOutput: [FAKE_FACTS],
+        CandidateFactsLLMOutput: [FAKE_CANDIDATE_FACTS],
         SOAPOutput: [FAKE_SOAP],
     })
 
@@ -204,6 +208,61 @@ def test_full_graph_complete_flow(monkeypatch):
     assert final_state["soap_output"] is not None
     assert final_state["icd_eligibility"]["status"] == "eligible"
     assert final_state["icd_suggestions"]["status"] == "matched"
+
+
+def test_graph_extraction_failed_safe_stop(monkeypatch):
+    class ErrorLLM:
+        def with_structured_output(self, schema):
+            return self
+        def invoke(self, messages):
+            raise ValueError("Simulated LLM API error")
+
+    import clinical_agent.graph as graph_module
+    monkeypatch.setattr(graph_module, "create_llm", lambda: ErrorLLM())
+
+    graph = graph_module.build_graph()
+    final_state = graph.invoke(_make_initial_state())
+
+    assert final_state["workflow_status"] == "extraction_failed"
+    assert final_state["soap_output"] is None
+    assert final_state["icd_eligibility"] is None
+    assert final_state["icd_suggestions"] is None
+
+
+FAKE_CANDIDATE_FACTS_UNDIFFERENTIATED = CandidateFactsLLMOutput(
+    facts=[
+        CandidateClinicalFact(
+            fact_id="F001",
+            category="symptom",
+            concept="ho",
+            text="ho khan ba ngày",
+            assertion="present",
+            temporality="current",
+            evidence=[CandidateEvidence(turn_id="P01", quote="ho khan ba ngày", occurrence=1)],
+        ),
+        CandidateClinicalFact(
+            fact_id="F004",
+            category="assessment",
+            concept="chưa rõ nguyên nhân",
+            text="chưa gợi ý nguyên nhân duy nhất",
+            assertion="present",
+            temporality="current",
+            evidence=[CandidateEvidence(turn_id="D02", quote="viêm đường hô hấp trên", occurrence=1)],
+            assessment_type="undifferentiated",
+        ),
+        CandidateClinicalFact(
+            fact_id="F005",
+            category="plan",
+            concept="theo dõi",
+            text="theo dõi tại nhà",
+            assertion="present",
+            temporality="planned",
+            evidence=[CandidateEvidence(turn_id="D02", quote="Theo dõi tại nhà", occurrence=1)],
+        ),
+    ]
+)
+
+
 FAKE_SOAP_UNDIFFERENTIATED = SOAPOutput(
     subjective=[
         SOAPSectionItem(text="Ho khan ba ngày.", fact_ids=["F001"]),
@@ -223,41 +282,8 @@ FAKE_SOAP_UNDIFFERENTIATED = SOAPOutput(
 
 
 def test_undifferentiated_assessment_completed_without_icd(monkeypatch):
-    facts_undifferentiated = ClinicalFactsOutput(
-        facts=[
-            ClinicalFact(
-                fact_id="F001",
-                category="symptom",
-                concept="ho",
-                text="ho khan ba ngày",
-                assertion="present",
-                temporality="current",
-                evidence=[FactEvidence(turn_id="P01", quote="ho khan ba ngày")],
-            ),
-            ClinicalFact(
-                fact_id="F004",
-                category="assessment",
-                concept="chưa rõ nguyên nhân",
-                text="chưa gợi ý nguyên nhân duy nhất",
-                assertion="present",
-                temporality="current",
-                evidence=[FactEvidence(turn_id="D02", quote="viêm đường hô hấp trên")],
-                assessment_type="undifferentiated",
-            ),
-            ClinicalFact(
-                fact_id="F005",
-                category="plan",
-                concept="theo dõi",
-                text="theo dõi tại nhà",
-                assertion="present",
-                temporality="planned",
-                evidence=[FactEvidence(turn_id="D02", quote="Theo dõi tại nhà")],
-            ),
-        ]
-    )
-
     fake_llm = _QueuedFakeLLM({
-        ClinicalFactsOutput: [facts_undifferentiated],
+        CandidateFactsLLMOutput: [FAKE_CANDIDATE_FACTS_UNDIFFERENTIATED],
         SOAPOutput: [FAKE_SOAP_UNDIFFERENTIATED],
     })
 
@@ -275,16 +301,16 @@ def test_undifferentiated_assessment_completed_without_icd(monkeypatch):
 
 
 def test_clarification_flow_success(monkeypatch):
-    facts_before = ClinicalFactsOutput(
+    facts_before = CandidateFactsLLMOutput(
         facts=[
-            ClinicalFact(
+            CandidateClinicalFact(
                 fact_id="F01",
                 category="symptom",
                 concept="ho",
                 text="ho khan ba ngày",
                 assertion="present",
                 temporality="current",
-                evidence=[FactEvidence(turn_id="P01", quote="ho khan ba ngày")],
+                evidence=[CandidateEvidence(turn_id="P01", quote="ho khan ba ngày", occurrence=1)],
             )
         ]
     )
@@ -305,7 +331,7 @@ def test_clarification_flow_success(monkeypatch):
     }
 
     fake_llm = _QueuedFakeLLM({
-        ClinicalFactsOutput: [facts_before, FAKE_FACTS],
+        CandidateFactsLLMOutput: [facts_before, FAKE_CANDIDATE_FACTS],
         ClarificationQuestionsOutput: [questions],
         SOAPOutput: [FAKE_SOAP],
     })
@@ -326,16 +352,16 @@ def test_clarification_flow_success(monkeypatch):
 
 
 def test_clarification_no_answers_incomplete(monkeypatch):
-    facts_missing = ClinicalFactsOutput(
+    facts_missing = CandidateFactsLLMOutput(
         facts=[
-            ClinicalFact(
+            CandidateClinicalFact(
                 fact_id="F01",
                 category="symptom",
                 concept="ho",
                 text="ho khan ba ngày",
                 assertion="present",
                 temporality="current",
-                evidence=[FactEvidence(turn_id="P01", quote="ho khan ba ngày")],
+                evidence=[CandidateEvidence(turn_id="P01", quote="ho khan ba ngày", occurrence=1)],
             )
         ]
     )
@@ -347,7 +373,7 @@ def test_clarification_no_answers_incomplete(monkeypatch):
     )
 
     fake_llm = _QueuedFakeLLM({
-        ClinicalFactsOutput: [facts_missing],
+        CandidateFactsLLMOutput: [facts_missing],
         ClarificationQuestionsOutput: [questions],
     })
 
@@ -364,16 +390,16 @@ def test_clarification_no_answers_incomplete(monkeypatch):
 
 
 def test_clarification_encounter_id_mismatch_raises(monkeypatch):
-    facts_before = ClinicalFactsOutput(
+    facts_before = CandidateFactsLLMOutput(
         facts=[
-            ClinicalFact(
+            CandidateClinicalFact(
                 fact_id="F01",
                 category="symptom",
                 concept="ho",
                 text="ho khan ba ngày",
                 assertion="present",
                 temporality="current",
-                evidence=[FactEvidence(turn_id="P01", quote="ho khan ba ngày")],
+                evidence=[CandidateEvidence(turn_id="P01", quote="ho khan ba ngày", occurrence=1)],
             )
         ]
     )
@@ -393,7 +419,7 @@ def test_clarification_encounter_id_mismatch_raises(monkeypatch):
     }
 
     fake_llm = _QueuedFakeLLM({
-        ClinicalFactsOutput: [facts_before],
+        CandidateFactsLLMOutput: [facts_before],
         ClarificationQuestionsOutput: [questions],
     })
 
@@ -405,3 +431,62 @@ def test_clarification_encounter_id_mismatch_raises(monkeypatch):
 
     with pytest.raises(ValueError, match="encounter_id .* does not match"):
         graph.invoke(initial)
+
+
+def test_missing_assessment_type_end_to_end_incomplete(monkeypatch):
+    """Case 3 end-to-end: LLM sinh candidate Assessment nhưng thiếu assessment_type -> candidate bị loại bỏ -> missing-field detector phát hiện thiếu Assessment -> luồng incomplete và ICD retrieval không chạy."""
+    candidate_facts_invalid_assessment = CandidateFactsLLMOutput(
+        facts=[
+            CandidateClinicalFact(
+                fact_id="F001",
+                category="symptom",
+                concept="ho",
+                text="ho khan ba ngày",
+                assertion="present",
+                temporality="current",
+                evidence=[CandidateEvidence(turn_id="P01", quote="ho khan ba ngày", occurrence=1)],
+            ),
+            CandidateClinicalFact(
+                fact_id="F002",
+                category="assessment",
+                concept="viêm đường hô hấp trên",
+                text="viêm đường hô hấp trên",
+                assertion="present",
+                temporality="current",
+                assessment_type=None,  # Missing assessment_type
+                evidence=[CandidateEvidence(turn_id="D02", quote="viêm đường hô hấp trên", occurrence=1)],
+            ),
+            CandidateClinicalFact(
+                fact_id="F003",
+                category="plan",
+                concept="theo dõi",
+                text="theo dõi tại nhà",
+                assertion="present",
+                temporality="planned",
+                evidence=[CandidateEvidence(turn_id="D02", quote="Theo dõi tại nhà", occurrence=1)],
+            ),
+        ]
+    )
+
+    questions = ClarificationQuestionsOutput(
+        questions=[
+            ClarificationQuestion(field="assessment", question="Bổ sung chẩn đoán?"),
+        ]
+    )
+
+    fake_llm = _QueuedFakeLLM({
+        CandidateFactsLLMOutput: [candidate_facts_invalid_assessment],
+        ClarificationQuestionsOutput: [questions],
+    })
+
+    import clinical_agent.graph as graph_module
+    monkeypatch.setattr(graph_module, "create_llm", lambda: fake_llm)
+
+    graph = graph_module.build_graph()
+    final_state = graph.invoke(_make_initial_state())
+
+    assert final_state["extraction_status"] == "degraded"
+    assert any(i["issue_type"] == "missing_assessment_type" for i in final_state["extraction_issues"])
+    assert final_state["has_blocking_missing_fields"] is True
+    assert final_state["workflow_status"] == "incomplete"
+    assert final_state["icd_suggestions"] is None
